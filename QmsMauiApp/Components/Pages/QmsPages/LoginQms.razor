@@ -1,0 +1,305 @@
+﻿@page "/"
+@using AssetManagementApp.Shared
+@using BarcodeScanner.Mobile
+@using CommunityToolkit.Maui.Views
+@using CurrieTechnologies.Razor.SweetAlert2
+@using MASMauiApp.Models.QmsModels
+@using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific
+@using QMS.Models.PermitModels
+@using QmsMauiApp.Business
+@using QmsMauiApp.XamlPages
+@using QmsMauiApp.Services
+@using QmsMauiApp.Models
+@using QmsMauiApp.Global
+@inject NavigationManager NavLink
+@inject SweetAlertService Swal
+@inject IPdfService PdfService
+
+<style>
+    /* ... Giữ nguyên style cũ của bạn ... */
+    html, body {
+        height: 100%;
+    }
+
+    .config-btn {
+        position: absolute;
+        top: 15px;
+        right: 15px;
+        background-color: #6c757d;
+        color: white;
+        border: none;
+        border-radius: 50%;
+        width: 50px;
+        height: 50px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 1.2rem;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        z-index: 100;
+    }
+
+        .config-btn:hover {
+            background-color: #545b62;
+            transform: rotate(90deg);
+            transition: all 0.3s ease;
+        }
+
+    .loading-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.6);
+        z-index: 20000;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .spinner-border {
+        width: 3rem;
+        height: 3rem;
+        color: white;
+    }
+
+    .loading-text {
+        color: white;
+        margin-top: 15px;
+        font-weight: bold;
+        font-size: 1.2rem;
+    }
+</style>
+
+<!-- Loading Overlay -->
+@if (IsLoading)
+{
+    <div class="loading-overlay">
+        <div class="spinner-border" role="status"></div>
+        <div class="loading-text">Đang xử lý...</div>
+    </div>
+}
+
+<div class="vh-100 d-flex justify-content-center align-items-center">
+    <div class="col-lg-6 col-md-6 col-sm-12 col-12">
+        <div class="card">
+            <!-- Config Button -->
+            <button class="config-btn" @onclick="ShowConfigPopup" title="Cấu hình Server" disabled="@IsLoading">
+                <i class="fa fa-cog"></i>
+            </button>
+
+            <div class="card-header text-center">
+                <div class="nav-link" style="cursor:pointer">
+                    <img class="logo-img" src="../assets/images/qmslogo.png" alt="logo" @onclick="RefreshPage">
+                </div>
+                <span class="splash-description">@currentVersion</span>
+            </div>
+            <div class="card-body">
+                <EditForm Model="@loginModel" OnInvalidSubmit="HandleInvalidSubmit">
+                    <DataAnnotationsValidator />
+                    <div class="form-group mb-3">
+                        <input class="form-control form-control-lg" @bind-value="loginModel.Uid"
+                               id="username" type="text" placeholder="Tên người dùng"
+                               autocomplete="off" disabled="@IsLoading" />
+                        <ValidationMessage For="@(() => loginModel.Uid)" />
+                    </div>
+                    <div class="form-group mb-3">
+                        <input class="form-control form-control-lg" @bind-value="loginModel.Pw"
+                               id="password" type="password" placeholder="Mật khẩu"
+                               disabled="@IsLoading" />
+                        <ValidationMessage For="@(() => loginModel.Pw)" />
+                    </div>
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-primary btn-lg" @onclick="LoginWithCredentialsAsync" disabled="@IsLoading">
+                            <i class="fa fa-users"></i> Đăng nhập
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-lg" @onclick="LoginWithScanAsync" disabled="@IsLoading">
+                            <i class="fa fa-qrcode"></i> Scan đăng nhập
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Popup Component -->
+@if (showConfigPopup)
+{
+    <SettingsPopup OnClose="HideConfigPopup" OnConfigSaved="OnConfigurationSaved" />
+}
+
+@code {
+    #region Fields
+    private string currentVersion = "v1.0.8";
+    private xUser loginModel = new();
+    private bool showConfigPopup = false;
+    private bool IsLoading = false;
+
+    // Business Logic
+    private QmsLoginBusiness loginBusiness;
+
+    [Inject] private IJSRuntime JSRuntime { get; set; }
+    #endregion
+
+    protected override void OnInitialized()
+    {
+        // Khởi tạo Business lần đầu
+        loginBusiness = new QmsLoginBusiness();
+
+        Methods.AskForRequiredPermission();
+        Methods.SetSupportBarcodeFormat(BarcodeFormats.QRCode);
+        App.Current.On<Microsoft.Maui.Controls.PlatformConfiguration.Android>().UseWindowSoftInputModeAdjust(WindowSoftInputModeAdjust.Resize);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await CheckVersionAsync();
+        }
+    }
+
+    #region Config Popup Actions
+    private void ShowConfigPopup() => showConfigPopup = true;
+
+    private void HideConfigPopup() => showConfigPopup = false;
+
+    // Callback khi người dùng bấm LƯU ở popup
+    private Task OnConfigurationSaved()
+    {
+        // QUAN TRỌNG: Khởi tạo lại Business để nhận chuỗi kết nối mới
+        // (Nếu QmsLoginBusiness của bạn lưu URL trong constructor thì bước này bắt buộc)
+        loginBusiness = new QmsLoginBusiness();
+
+        showConfigPopup = false;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+    #endregion
+
+    private void HandleInvalidSubmit() { }
+
+    private async Task LoginWithCredentialsAsync()
+    {
+        if (IsLoading) return;
+
+        try
+        {
+            IsLoading = true;
+            StateHasChanged();
+
+            if (string.IsNullOrWhiteSpace(loginModel.Uid) || string.IsNullOrWhiteSpace(loginModel.Pw))
+            {
+                IsLoading = false;
+                await ShowSweetAlertAsync("Thông Báo!", "Vui lòng nhập đầy đủ thông tin.", SweetAlertIcon.Warning);
+                return;
+            }
+
+            string cleanUid = loginModel.Uid.Trim().Replace("'", "").Replace(" ", "");
+            var hashedPassword = Encryptor.MD5Hash(loginModel.Pw);
+            var authorizationCode = Encryptor.MD5Hash(cleanUid + hashedPassword);
+
+            // loginBusiness lúc này đã dùng URL mới nhất từ ApiUrls
+            var loginResult = await loginBusiness.Login(authorizationCode, cleanUid, hashedPassword);
+
+            IsLoading = false;
+            StateHasChanged();
+
+            if (loginResult.Equals("Ok"))
+            {
+                NavLink.NavigateTo("/settingqms");
+            }
+            else if (loginResult.Equals("NotFound") || loginResult.Equals("Not Found"))
+            {
+                await ShowSweetAlertAsync("Thông Báo!", "Tên đăng nhập hoặc mật khẩu không chính xác.", SweetAlertIcon.Warning);
+            }
+            else
+            {
+                await ShowSweetAlertAsync("Lỗi Đăng Nhập!", loginResult, SweetAlertIcon.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            IsLoading = false;
+            StateHasChanged();
+            await ShowSweetAlertAsync("Lỗi ngoại lệ", ex.Message + " (URL: " + ApiUrls.qmsApiUrl + ")", SweetAlertIcon.Error);
+        }
+    }
+
+    private async Task LoginWithScanAsync()
+    {
+        if (IsLoading) return;
+
+        try
+        {
+            IsLoading = true;
+            StateHasChanged();
+            await Task.Delay(100);
+
+            var scanResult = await App.Current.MainPage.ShowPopupAsync(new ScanLogin());
+
+            IsLoading = false;
+            StateHasChanged();
+
+            if (scanResult == null) return;
+
+            string resultStr = scanResult.ToString();
+            if (resultStr.Equals("Ok"))
+            {
+                NavLink.NavigateTo("/settingqms");
+            }
+            else if (resultStr.Equals("NotFound") || resultStr.Equals("Not Found"))
+            {
+                await ShowSweetAlertAsync("Thông Báo!", "Mã QR không hợp lệ hoặc không tìm thấy user.", SweetAlertIcon.Warning);
+            }
+            else
+            {
+                await ShowSweetAlertAsync("Lỗi Đăng Nhập!", resultStr, SweetAlertIcon.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            IsLoading = false;
+            StateHasChanged();
+            await ShowSweetAlertAsync("Lỗi Scan", ex.Message, SweetAlertIcon.Error);
+        }
+    }
+
+    private void RefreshPage() => NavLink.Refresh();
+
+    public async Task CheckVersionAsync()
+    {
+        try
+        {
+            var versionInfo = await loginBusiness.CheckVersion();
+            if (versionInfo != null && currentVersion != versionInfo.VersionUpdate)
+            {
+                await InvokeAsync(async () =>
+                {
+                    var result = await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Cập nhật mới!",
+                        Text = $"Phiên bản {versionInfo.VersionUpdate} đã sẵn sàng.",
+                        Icon = SweetAlertIcon.Info,
+                        ConfirmButtonText = "Cập Nhật Ngay"
+                    });
+
+                    if (result.IsConfirmed)
+                    {
+                        await JSRuntime.InvokeVoidAsync("installApkFromUrl", versionInfo.LinkUpdate);
+                    }
+                });
+            }
+        }
+        catch { }
+    }
+
+    private async Task ShowSweetAlertAsync(string title, string text, SweetAlertIcon icon)
+    {
+        await Swal.FireAsync(new SweetAlertOptions { Title = title, Text = text, Icon = icon, CancelButtonText = "Đóng" });
+    }
+}

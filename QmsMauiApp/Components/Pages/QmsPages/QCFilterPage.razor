@@ -1,0 +1,577 @@
+﻿@page "/defectfilter"
+@using CommunityToolkit.Maui.Views
+@using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific
+@using QMS.Models
+@using QMS.Models.QcModels
+@using QmsMauiApp.Business
+@using QmsMauiApp.XamlPages
+@inject Microsoft.JSInterop.IJSRuntime JS
+@using CurrieTechnologies.Razor.SweetAlert2
+@inject SweetAlertService Swal
+@inject NavigationManager NavigationManager
+@inject NavigationManager NavLink
+<style>
+    .filter-container {
+        padding: 20px;
+        background-color: #f8f9fa;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+
+    .form-group {
+        margin-bottom: 15px;
+    }
+
+    .table-container {
+        margin-top: 20px;
+    }
+
+    .action-btn {
+        margin-right: 10px;
+        font-size: 1.2rem;
+        cursor: pointer;
+        transition: opacity 0.2s;
+    }
+
+        .action-btn:hover {
+            opacity: 0.8;
+        }
+
+    tr {
+        cursor: pointer;
+    }
+
+        tr:hover {
+            background-color: #f1f1f1;
+        }
+
+    .alert-dismissible {
+        margin-top: 10px;
+    }
+
+    .loading-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+    }
+</style>
+
+<div class="container mt-4">
+    <!-- Loading Overlay -->
+    @if (isLoading)
+    {
+        <div class="loading-overlay">
+            <div class="spinner-border text-light" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+
+    <!-- Filter Form -->
+    <div class="filter-container">
+        <EditForm Model="this" OnValidSubmit="@ApplyFilter">
+            <DataAnnotationsValidator />
+            <div class="row g-3">
+                <!-- Site Dropdown -->
+                <div class="col-md-4 col-sm-12">
+                    <div class="form-group">
+                        <label for="siteSelect" class="form-label">Site</label>
+                        <select class="form-select" id="siteSelect" @onchange="SetLocation">
+                            <option value="">Không Chọn</option>
+                            @foreach (var item in _xSite)
+                            {
+                                <option value="@item.FactoryName" selected="@(_site == item.FactoryName)">
+                                    @item.FactoryName
+                                </option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Factory Dropdown -->
+                <div class="col-md-4 col-sm-12">
+                    <div class="form-group">
+                        <label for="factorySelect" class="form-label">Factory</label>
+                        <select class="form-select" id="factorySelect" @bind="@Factory" disabled="@disable">
+                            <option value="">Không Chọn</option>
+                            @foreach (var item in _xFactories)
+                            {
+                                <option value="@item.ProductionWorkShop" selected="@(Factory == item.ProductionWorkShop)">
+                                    @item.ProductionWorkShop
+                                </option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Line Dropdown -->
+                <div class="col-md-4 col-sm-12">
+                    <div class="form-group">
+                        <label for="lineSelect" class="form-label">Line</label>
+                        <select class="form-select" id="lineSelect" @bind="@_line" disabled="@disable">
+                            <option value="">Không Chọn</option>
+                            @foreach (var item in _xLines)
+                            {
+                                <option value="@item.SewingLine" selected="@(_line == item.SewingLine)">
+                                    @item.SewingLine
+                                </option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <!-- QR Code -->
+                <div class="col-md-4 col-sm-12">
+                    <div class="form-group">
+                        <label for="qrCode" class="form-label">QR Code</label>
+                        <div class="input-group">
+                            <InputText class="form-control" id="qrCode" @bind-Value="_qrCode" placeholder="Enter QR Code" />
+                            <button type="button" class="btn btn-outline-primary" @onclick="ScanQrCode" disabled="@isLoading">
+                                <i class="fas fa-qrcode"></i> Scan
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- From Date -->
+                <div class="col-md-4 col-sm-12">
+                    <div class="form-group">
+                        <label for="fromDateSelect" class="form-label">From Date</label>
+                        <InputDate class="form-control" id="fromDateSelect" @bind-Value="_fromDate" />
+                    </div>
+                </div>
+
+                <!-- To Date -->
+                <div class="col-md-4 col-sm-12">
+                    <div class="form-group">
+                        <label for="toDateSelect" class="form-label">To Date</label>
+                        <InputDate class="form-control" id="toDateSelect" @bind-Value="_toDate" />
+                    </div>
+                </div>
+
+                <!-- User ID -->
+                <div class="col-md-4 col-sm-12">
+                    <div class="form-group">
+                        <label for="userId" class="form-label">User ID</label>
+                        <InputText class="form-control" id="userId" @bind-Value="_userId" placeholder="Enter User ID" />
+                    </div>
+                </div>
+            </div>
+
+            <!-- Buttons -->
+            <div class="text-end mt-3">
+                <button type="submit" class="btn btn-primary" disabled="@isLoading">
+                    <i class="fas fa-filter"></i> Filter
+                </button>
+                <button type="button" class="btn btn-outline-secondary ms-2" @onclick="ResetForm" disabled="@isLoading">
+                    <i class="fas fa-undo"></i> Reset
+                </button>
+            </div>
+        </EditForm>
+
+        <!-- Alert -->
+        @if (!string.IsNullOrEmpty(alertMessage))
+        {
+            <div class="alert @alertClass alert-dismissible fade show mt-3" role="alert">
+                @alertMessage
+                <button type="button" class="btn-close" @onclick="ClearAlert"></button>
+            </div>
+        }
+    </div>
+
+    <!-- Data Table -->
+    <div class="table-container">
+        <div class="table-responsive">
+            <table class="table table-bordered table-striped table-hover">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Line</th>
+                        <th>QR Code</th>
+                        <th>Date</th>
+                        <th>User ID</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (filteredData.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="5" class="text-center">No data found</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var item in filteredData)
+                        {
+                            <tr @onclick="() => ShowDetail(item)">
+                                <td>@item.SewingLine</td>
+                                <td>@item.Qrcode</td>
+                                <td>@item.CreateDated.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                <td>@item.CreateUser</td>
+                                <td>
+                                    <i class="fas fa-eye action-btn text-info" title="Detail" @onclick="() => ShowDetail(item)" @onclick:stopPropagation="true"></i>
+                                    <i class="fas fa-trash action-btn text-danger" title="Delete" @onclick="() => ShowDeleteConfirmation(item)" @onclick:stopPropagation="true"></i>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Detail Modal -->
+    @if (showDetailModal)
+    {
+        <div class="modal fade show" style="display:block;" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Defect Details</h5>
+                        <button type="button" class="btn-close" @onclick="CloseDetailModal"></button>
+                    </div>
+                    <div class="modal-body">
+                        @if (selectedDefect != null)
+                        {
+                            <dl class="row">
+                                <dt class="col-sm-4">Line</dt>
+                                <dd class="col-sm-8">@selectedDefect.SewingLine</dd>
+                                <dt class="col-sm-4">QR Code</dt>
+                                <dd class="col-sm-8">@selectedDefect.Qrcode</dd>
+                                <dt class="col-sm-4">Date</dt>
+                                <dd class="col-sm-8">@selectedDefect.CreateDated.ToString("yyyy-MM-dd HH:mm:ss")</dd>
+                                <dt class="col-sm-4">User ID</dt>
+                                <dd class="col-sm-8">@selectedDefect.CreateUser</dd>
+                            </dl>
+                        }
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseDetailModal">Close</button>
+                        <button type="button" class="btn btn-danger" @onclick="LinkRecheck">Kiểm Áo Này</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="modal-backdrop fade show"></div>
+    }
+
+    <!-- Delete Confirmation Modal -->
+    @if (showDeleteModal)
+    {
+        <div class="modal fade show" style="display:block;" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Confirm Deletion</h5>
+                        <button type="button" class="btn-close" @onclick="CloseDeleteModal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p>Are you sure you want to delete this item? (QR Code: @deleteCandidate?.Qrcode)</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-danger" @onclick="ConfirmDelete">Confirm</button>
+                        <button type="button" class="btn btn-secondary" @onclick="CloseDeleteModal">Cancel</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="modal-backdrop fade show"></div>
+    }
+</div>
+
+@code {
+    private QmsSettingBusiness qmsSetting = new();
+    private QmsQcJobBusiness qcJobBusiness = new();
+    private bool isLoading = false;
+    private string QrcodeSelected { get; set; }
+    private string _qrCode = string.Empty;
+    private DateTime? _fromDate = null;
+    private DateTime? _toDate = null;
+    private string _userId = string.Empty;
+    private bool disable = false;
+    private List<xFactory> _xSite = new();
+    private List<xFactory> _xFactories = new();
+    private List<xFactory> _xLines = new();
+    private List<xProductionProcess> filteredData = new();
+    private bool showDetailModal = false;
+    private bool showDeleteModal = false;
+    private xProductionProcess? selectedDefect;
+    private xProductionProcess? deleteCandidate;
+    private string alertMessage = string.Empty;
+    private string alertClass = string.Empty;
+    public string _site { get; set; } = Global.ObjClass.WorkingSite ?? string.Empty;
+    private string _factory { get; set; } = Global.ObjClass.WorkingFactory ?? string.Empty;
+    private string Factory
+    {
+        get => _factory;
+        set
+        {
+            _factory = value;
+            SetFactory(_factory);
+        }
+    }
+    public string _line { get; set; } = Global.ObjClass.WorkingLine ?? string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _xSite = await qmsSetting.GetSites() ?? new List<xFactory>();
+
+        if (_xSite?.Any() == true)
+        {
+            _site ??= _xSite[0].FactoryName;
+            //Global.ObjClass.WorkingSite = _site;
+
+            _xFactories = await qmsSetting.GetFactories(_site);
+            if (_xFactories?.Any() == true)
+            {
+                _factory ??= _xFactories[0].ProductionWorkShop;
+                //Global.ObjClass.WorkingFactory = _factory;
+
+                _xLines = await qmsSetting.GetSewLines(_site, _factory);
+                if (_xLines?.Any() == true)
+                {
+                    _line ??= _xLines[0].SewingLine;
+                    //Global.ObjClass.WorkingLine = _line;
+                }
+            }
+        }
+
+        App.Current.On<Microsoft.Maui.Controls.PlatformConfiguration.Android>()
+            .UseWindowSoftInputModeAdjust(WindowSoftInputModeAdjust.Resize);
+    }
+
+    private async Task UpdateFactories()
+    {
+        if (!string.IsNullOrEmpty(_site))
+        {
+            _xFactories = await qmsSetting.GetFactories(_site) ?? new List<xFactory>();
+            if (_xFactories.Any())
+            {
+                if (string.IsNullOrEmpty(_factory) || !_xFactories.Any(f => f.ProductionWorkShop == _factory))
+                {
+                    _factory = _xFactories[0].ProductionWorkShop;
+                    Global.ObjClass.WorkingFactory = _factory;
+                }
+            }
+            else
+            {
+                _factory = string.Empty;
+                Global.ObjClass.WorkingFactory = string.Empty;
+                _xLines = new List<xFactory>();
+                _line = string.Empty;
+                Global.ObjClass.WorkingLine = string.Empty;
+            }
+        }
+        else
+        {
+            _xFactories = new List<xFactory>();
+            _factory = string.Empty;
+            Global.ObjClass.WorkingFactory = string.Empty;
+            _xLines = new List<xFactory>();
+            _line = string.Empty;
+            Global.ObjClass.WorkingLine = string.Empty;
+        }
+    }
+
+
+
+    public async void SetLocation(ChangeEventArgs args)
+    {
+        _site = args.Value?.ToString();
+        if(_site == null || _site == "")
+        {
+            _factory = "";
+            _line = "";
+            disable = true;
+        }
+        else
+        {
+            disable = false;
+            _xFactories = await qmsSetting.GetFactories(_site);
+            if (_xFactories?.Any() == true)
+            {
+                _factory = _xFactories[0].ProductionWorkShop;
+                //Global.ObjClass.WorkingFactory = _factory;
+
+                _xLines = await qmsSetting.GetSewLines(_site, _factory);
+                if (_xLines?.Any() == true)
+                {
+                    _line = _xLines[0].SewingLine;
+                    //Global.ObjClass.WorkingLine = _line;
+                }
+            }
+        }
+
+        StateHasChanged();
+    }
+
+    public async void SetFactory(string value)
+    {
+        _factory = value;
+
+        if(value == "")
+        {
+            _line = "";
+        }
+        else
+        {
+            _xLines = await qmsSetting.GetSewLines(_site, _factory);
+            if (_xLines?.Any() == true)
+            {
+                _line = _xLines[0].SewingLine;
+
+            }
+        }
+        StateHasChanged();
+    }
+
+    private async Task ApplyFilter()
+    {
+        isLoading = true;
+        try
+        {
+            string? fd = _fromDate?.ToString("yyyy-MM-dd");
+            string? td = _toDate?.ToString("yyyy-MM-dd");
+            filteredData = await qcJobBusiness.GetDefectViewsRaw(_line, fd, td, _qrCode, _userId) ?? new List<xProductionProcess>();
+            if (filteredData.Count == 0)
+            {
+                ShowAlert("No defects found matching the criteria.", "alert-warning");
+            }
+            else
+            {
+                ClearAlert();
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowAlert($"Error applying filter: {ex.Message}", "alert-danger");
+            filteredData = new List<xProductionProcess>();
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ResetForm()
+    {
+        _qrCode = string.Empty;
+        _fromDate = null;
+        _toDate = null;
+        _userId = string.Empty;
+        _site = _xSite.Any() ? _xSite[0].FactoryName : string.Empty;
+        Global.ObjClass.WorkingSite = _site;
+        await ApplyFilter();
+        ClearAlert();
+    }
+
+    private void ShowDetail(xProductionProcess defect)
+    {
+        selectedDefect = defect;
+        QrcodeSelected = defect.Qrcode;
+        showDetailModal = true;
+    }
+
+    private void CloseDetailModal()
+    {
+        showDetailModal = false;
+        selectedDefect = null;
+    }
+    private void LinkRecheck()
+    {
+        Global.ObjClass.QrRecheck = QrcodeSelected;
+        Global.ObjClass.QcQrCode = QrcodeSelected;
+        showDetailModal = false;
+        selectedDefect = null;
+        NavLink.NavigateTo("/recheck");
+    }
+    
+    private void ShowDeleteConfirmation(xProductionProcess defect)
+    {
+        deleteCandidate = defect;
+        showDeleteModal = true;
+    }
+
+    private void CloseDeleteModal()
+    {
+        showDeleteModal = false;
+        deleteCandidate = null;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        // Implement deletion logic here
+    }
+
+    private async Task ScanQrCode()
+    {
+        isLoading = true;
+        try
+        {
+            var permissionStatus = await Permissions.CheckStatusAsync<Permissions.Camera>();
+            if (permissionStatus != PermissionStatus.Granted)
+            {
+                permissionStatus = await Permissions.RequestAsync<Permissions.Camera>();
+                if (permissionStatus != PermissionStatus.Granted)
+                {
+                    ShowAlert("Camera permission denied. Please enable it in settings.", "alert-danger");
+                    return;
+                }
+            }
+
+            var scanResult = await App.Current.MainPage.ShowPopupAsync(new ScanRecheckQR());
+            isLoading = false;
+            StateHasChanged();
+            if (scanResult == null)
+            {
+                await ShowSweetAlertAsync("Cancelled", "QR code scanning was cancelled.", SweetAlertIcon.Warning);
+                return;
+            }
+
+            _qrCode = scanResult.ToString();
+            await ApplyFilter();
+            await ShowSweetAlertAsync("Success", $"QR Code scanned: {_qrCode}", SweetAlertIcon.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowAlert($"Error during QR code scanning: {ex.Message}", "alert-danger");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ShowAlert(string message, string alertType)
+    {
+        alertMessage = message;
+        alertClass = alertType;
+    }
+
+    private void ClearAlert()
+    {
+        alertMessage = string.Empty;
+        alertClass = string.Empty;
+    }
+
+    private async Task ShowSweetAlertAsync(string title, string text, SweetAlertIcon icon)
+    {
+        await Swal.FireAsync(new SweetAlertOptions
+        {
+            Title = title,
+            Text = text,
+            Icon = icon,
+            CancelButtonText = "Close"
+        });
+    }
+}

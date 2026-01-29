@@ -1,0 +1,478 @@
+﻿@page "/recheck"
+@using CommunityToolkit.Maui.Views
+@using CurrieTechnologies.Razor.SweetAlert2
+@using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific
+@using QMS.Models
+@using QMS.Models.QcModels
+@using QmsMauiApp.Business
+@using QmsMauiApp.XamlPages
+@using System.Net.Http.Json
+@inject NavigationManager NavLink
+@inject SweetAlertService Swal
+
+<style>
+    /* Overlay che toàn màn hình khi đang tải */
+    .loading-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+        backdrop-filter: blur(2px);
+    }
+
+    /* Hộp thoại thông báo loading */
+    .loading-box {
+        background: white;
+        padding: 20px;
+        border-radius: 12px;
+        box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        text-align: center;
+        min-width: 250px;
+    }
+
+    .card {
+        border-radius: 10px;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    .btn {
+        transition: all 0.2s ease;
+    }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+    .table th, .table td {
+        vertical-align: middle;
+    }
+
+    /* Badge màu xanh cho hàng Thành phẩm */
+    .fg-badge {
+        display: inline-block;
+        background: linear-gradient(135deg, #5f9eff 0%, #56b4ff 100%);
+        color: white;
+        padding: 0.3rem 0.6rem;
+        border-radius: 0.5rem;
+        font-weight: bold;
+        font-size: 1.5rem;
+        margin-bottom: 1rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        box-shadow: 0 4px 6px rgba(89, 172, 255, 0.3);
+    }
+</style>
+
+@if (isLoading)
+{
+    <div class="loading-overlay">
+        <div class="loading-box">
+            <div class="spinner-border text-primary mb-3" role="status" style="width: 3rem; height: 3rem;">
+                <span class="visually-hidden">Đang tải...</span>
+            </div>
+            <h5 class="mb-3 text-dark">Đang xử lý...</h5>
+
+            <!-- Nút cứu hộ: Cho phép thoát nếu mạng treo -->
+            <button class="btn btn-outline-danger btn-sm w-100" @onclick="ForceStopLoading">
+                <i class="fa fa-times-circle"></i> Hủy / Đóng
+            </button>
+        </div>
+    </div>
+}
+
+<div class="container py-4">
+    <div class="row justify-content-center">
+        <div class="col-lg-8 col-md-10 col-sm-12">
+            <div class="card p-3">
+                <h2 class="card-title text-danger text-center mb-3">Kiểm Lại Lỗi</h2>
+                <div class="text-center mb-3">
+                    <span class="fg-badge">🔧 Thành Phẩm (FG) 🔧</span>
+                </div>
+
+                <div class="card-body p-0">
+                    <div class="table-responsive mb-3" style="max-height: 400px; overflow-y: auto;">
+                        <table class="table table-striped table-bordered table-hover mb-0">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th class="text-center">Chi tiết</th>
+                                    <th class="text-center" style="width: 100px;">Trạng thái</th>
+                                    <th class="text-center" style="width: 50px;">Xem</th>
+                                    <th class="text-center" style="width: 50px;">Xóa</th>
+                                    <th class="text-center" style="width: 50px;">Trả</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (defectPositionViews == null || !defectPositionViews.Any())
+                                {
+                                    <tr>
+                                        <td colspan="5" class="text-center text-muted py-4">
+                                            <i class="fa fa-check-circle"></i> Không có lỗi nào cần kiểm tra
+                                        </td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var item in defectPositionViews)
+                                    {
+                                        <tr>
+                                            <td class="text-wrap">@item.ImageID</td>
+                                            <td class="text-center">
+                                                @if (string.IsNullOrEmpty(item.ProcStatus))
+                                                {
+                                                    <button class="btn btn-danger btn-sm w-100" disabled="@isLoading" @onclick="() => PassSingleDefect(item)">
+                                                        <i class="fas fa-times"></i> Chưa xử lý
+                                                    </button>
+                                                }
+                                                else if (item.ProcStatus == "P")
+                                                {
+                                                    <button class="btn btn-warning btn-sm w-100" disabled="@isLoading" @onclick="() => PassSingleDefect(item)">
+                                                        <i class="fas fa-wrench"></i> Đang sửa
+                                                    </button>
+                                                }
+                                                else if (item.ProcStatus == "D")
+                                                {
+                                                    <span class="badge bg-success w-100 p-2"><i class="fas fa-check"></i> Đã xử lý</span>
+                                                }
+                                            </td>
+                                            <td class="text-center">
+                                                <button class="btn btn-info btn-sm" disabled="@isLoading" @onclick="() => ShowImageDialog(item.xIDImg)">
+                                                    👁️
+                                                </button>
+                                            </td>
+                                            <td class="text-center">
+                                                <button class="btn btn-danger btn-sm" disabled="@isLoading" @onclick="() => DeleteDefect(item)">
+                                                    🗑️
+                                                </button>
+                                            </td>
+                                            <td class="text-center">
+                                                @if (string.IsNullOrEmpty(item.ProcStatus))
+                                                {
+                                                    <button class="btn btn-secondary btn-sm" disabled>↩️</button>
+                                                }
+                                                else
+                                                {
+                                                    <button class="btn btn-primary btn-sm" disabled="@isLoading" @onclick="() => ReturnDefect(item)">
+                                                        ↩️
+                                                    </button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="d-grid gap-2">
+                        <div class="row g-2">
+                            <div class="col-4">
+                                <button class="btn btn-success w-100 fw-bold" disabled="@isLoading" @onclick="PassAllDefects">
+                                    Pass Áo
+                                </button>
+                            </div>
+                            <div class="col-4">
+                                <button class="btn btn-light w-100 fw-bold" disabled="@isLoading" @onclick="NavigateHome">
+                                    Trang chủ
+                                </button>
+                            </div>
+                            <div class="col-4">
+                                <button class="btn btn-warning w-100 fw-bold" @onclick="NavigateScanDefect" disabled="@(isScanDisabled || isLoading)">
+                                    Quét QR
+                                </button>
+                            </div>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <button class="btn btn-info w-100" disabled="@isLoading" @onclick="ReloadPage">
+                                    Tải lại
+                                </button>
+                            </div>
+                            <div class="col-6">
+                                <button class="btn btn-primary w-100" disabled="@isLoading" @onclick="NavigateToDefect">
+                                    Thêm lỗi
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    // Services
+    private QmsDefectBusiness qmsDefectBusiness = new();
+    private QmsSewingBusiness qmsSewingBusiness = new();
+
+    // State
+    private bool isLoading = false;
+    private bool isScanDisabled = false;
+    private List<DefectPositionView> defectPositionViews = new List<DefectPositionView>();
+
+    // HttpClient Static với Timeout 10s để tránh treo app
+    private static readonly HttpClient _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+
+    // Hàm cưỡng chế tắt Loading
+    private void ForceStopLoading()
+    {
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            Microsoft.Maui.Controls.Application.Current?.On<Microsoft.Maui.Controls.PlatformConfiguration.Android>().UseWindowSoftInputModeAdjust(WindowSoftInputModeAdjust.Resize);
+        }
+        catch { }
+
+        await LoadDefects();
+    }
+
+    private async Task LoadDefects()
+    {
+        if (isLoading) return; // Tránh gọi chồng chéo
+
+        try
+        {
+            isLoading = true;
+            StateHasChanged();
+
+            // Lưu ý: Dùng hàm ShowDefectList (không có chữ Semi) cho hàng thành phẩm
+            var result = await qmsDefectBusiness.ShowDefectList(Global.ObjClass.QcQrCode);
+
+            defectPositionViews = result ?? new List<DefectPositionView>();
+        }
+        catch (Exception)
+        {
+            // Lỗi tải danh sách chỉ cần log hoặc để trống, không cần hiện popup gây phiền
+            defectPositionViews = new List<DefectPositionView>();
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task DeleteDefect(DefectPositionView defect)
+    {
+        if (isLoading) return;
+
+        var confirm = await Swal.FireAsync(new SweetAlertOptions
+        {
+            Title = "Xác nhận xóa?",
+            Icon = SweetAlertIcon.Question,
+            ShowCancelButton = true,
+            ConfirmButtonText = "Xóa",
+            CancelButtonText = "Hủy"
+        });
+
+        if (!confirm.IsConfirmed) return;
+
+        try
+        {
+            isLoading = true;
+            StateHasChanged();
+
+            var result = await qmsDefectBusiness.DeleteDefect(defect);
+
+            // Tắt loading trước khi refresh
+            isLoading = false;
+
+            if (result == 1)
+            {
+                await Swal.FireAsync("Đã xóa", "", SweetAlertIcon.Success);
+                await LoadDefects();
+            }
+            else
+            {
+                await Swal.FireAsync("Lỗi", "Không xóa được lỗi", SweetAlertIcon.Error);
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            isLoading = false;
+            StateHasChanged();
+            await Swal.FireAsync("Lỗi", ex.Message, SweetAlertIcon.Error);
+        }
+    }
+
+    private async Task ReturnDefect(DefectPositionView defect)
+    {
+        if (isLoading) return;
+
+        try
+        {
+            isLoading = true;
+            StateHasChanged();
+
+            // Lưu ý: Dùng ReturnDefect (không có chữ Semi)
+            var result = await qmsDefectBusiness.ReturnDefect(defect);
+
+            isLoading = false;
+            StateHasChanged();
+
+            if (result == "Ok")
+            {
+                await Swal.FireAsync("Thành công", "Đã trả lỗi", SweetAlertIcon.Success);
+                await LoadDefects();
+            }
+            else
+            {
+                await Swal.FireAsync("Lỗi", result == "Fail" ? "Kết nối thất bại" : result, SweetAlertIcon.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            isLoading = false;
+            StateHasChanged();
+            await Swal.FireAsync("Lỗi", ex.Message, SweetAlertIcon.Error);
+        }
+    }
+
+    private async Task PassSingleDefect(DefectPositionView item)
+    {
+        if (isLoading) return;
+
+        try
+        {
+            isLoading = true;
+            StateHasChanged();
+
+            var status = new DefectProcessStatus
+            {
+                ProcessPerson = Global.ObjClass.SaveWorker,
+                LastProcessPerson = Global.ObjClass.SaveWorker,
+                Id = item.Id,
+                DefectId = item.xID
+            };
+
+            // Gọi API trực tiếp để kiểm soát Timeout
+            string apiUrl = $"{Global.ApiUrls.qmsApiUrl}/qc/defect/SaveDefectProcess";
+            var jsonContent = JsonContent.Create(status);
+
+            var response = await _httpClient.PostAsync(apiUrl, jsonContent);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new Exception($"Lỗi Server: {response.StatusCode}");
+            }
+
+            // Lưu local logic
+            await qmsSewingBusiness.SaveDefectProcess(status);
+
+            isLoading = false;
+            StateHasChanged();
+
+            await LoadDefects();
+        }
+        catch (TaskCanceledException)
+        {
+            isLoading = false;
+            StateHasChanged();
+            await Swal.FireAsync("Lỗi kết nối", "Quá thời gian chờ (Timeout).", SweetAlertIcon.Error);
+        }
+        catch (Exception ex)
+        {
+            isLoading = false;
+            StateHasChanged();
+            await Swal.FireAsync("Lỗi", ex.Message, SweetAlertIcon.Error);
+        }
+    }
+
+    private async Task PassAllDefects()
+    {
+        if (isLoading) return;
+        if (defectPositionViews == null || !defectPositionViews.Any())
+        {
+            await Swal.FireAsync("Thông báo", "Không có lỗi để Pass", SweetAlertIcon.Info);
+            return;
+        }
+
+        try
+        {
+            isLoading = true;
+            StateHasChanged();
+
+            // Lưu ý: Dùng PassDefect (không có chữ Semi)
+            var result = await qmsDefectBusiness.PassDefect(defectPositionViews);
+
+            isLoading = false;
+            StateHasChanged();
+
+            if (result == "linkscan")
+            {
+                await Swal.FireAsync("Thành công", "Áo đã sửa xong (Pass)", SweetAlertIcon.Success);
+
+                if (App.Current?.MainPage != null)
+                {
+                    // Scan QR cho Recheck
+                    var scanResult = await App.Current.MainPage.ShowPopupAsync(new ScanQrDefect("recheck"));
+
+                    if (scanResult == null)
+                    {
+                        // Nếu đóng camera thì quay về trang job
+                        NavLink.NavigateTo("/qcjob");
+                    }
+                    else
+                    {
+                        // Nếu quét được áo mới thì load lại list lỗi của áo đó
+                        await LoadDefects();
+                    }
+                }
+            }
+            else if (result == "passdefect")
+            {
+                await Swal.FireAsync("Đã lưu", "Vẫn còn lỗi chưa xử lý hết", SweetAlertIcon.Info);
+                ReloadPage();
+            }
+            else
+            {
+                await Swal.FireAsync("Lỗi", result, SweetAlertIcon.Error);
+                await LoadDefects();
+            }
+        }
+        catch (Exception ex)
+        {
+            isLoading = false;
+            StateHasChanged();
+            await Swal.FireAsync("Lỗi ngoại lệ", ex.Message, SweetAlertIcon.Error);
+        }
+    }
+
+    private void ShowImageDialog(string imageId)
+    {
+        if (string.IsNullOrEmpty(imageId)) return;
+        Global.ObjClass.DPID = imageId;
+        NavLink.NavigateTo("/loadimage");
+    }
+
+    // Navigation Helpers
+    private void NavigateHome() => NavLink.NavigateTo("/function");
+    private void NavigateToDefect() => NavLink.NavigateTo("/defect");
+    private void ReloadPage() => NavLink.Refresh();
+
+    private async void NavigateScanDefect()
+    {
+        if (isScanDisabled) return;
+
+        isScanDisabled = true;
+        StateHasChanged();
+
+        await Task.Delay(500); // Debounce
+        NavLink.NavigateTo("/qcjob");
+
+        isScanDisabled = false;
+        StateHasChanged();
+    }
+}

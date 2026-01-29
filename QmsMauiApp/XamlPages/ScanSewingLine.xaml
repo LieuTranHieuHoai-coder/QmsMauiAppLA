@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<toolkit:Popup xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="QmsMauiApp.XamlPages.ScanSewingLine"
+             xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+            xmlns:zxing="clr-namespace:BarcodeScanner.Mobile;assembly=BarcodeScanner.Mobile.Maui"
+            >
+    <ScrollView>
+        <VerticalStackLayout>
+            <zxing:CameraView x:Name="barcodeReader" 
+                                       WidthRequest="500" 
+                                       HeightRequest="500" 
+                                       IsEnabled="True" CameraFacing="Front"
+                                       OnDetected="barcodeReader_OnDetected">
+            </zxing:CameraView>
+        </VerticalStackLayout>
+    </ScrollView>
+</toolkit:Popup>

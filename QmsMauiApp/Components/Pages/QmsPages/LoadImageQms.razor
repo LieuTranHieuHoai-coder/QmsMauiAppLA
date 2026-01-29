@@ -1,0 +1,39 @@
+﻿@page "/loadimage"
+@inject IJSRuntime JS;
+@using QmsMauiApp.Business
+
+<style>
+    #myImage {
+        position: fixed;
+        top: 0;
+        left: 0;
+        /* Preserve aspet ratio */
+        height:700px;
+    }
+</style>
+<div class="container m-auto">
+    <img id="myImage" @ref="imageRef" src="data:image/jpeg;base64, @image64" />
+</div>
+
+
+@code {
+    public string image64 { get; set; } = "";
+    public QmsDefectBusiness qmsDefect = new QmsDefectBusiness();
+    private ElementReference imageRef;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var imageAsBytes = await qmsDefect.GetImage(Global.ObjClass.DPID);
+        Byte[] bytes = imageAsBytes.ImgBytes;
+        image64 = Convert.ToBase64String(bytes, 0, bytes.Length);
+    }
+   
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JS.InvokeVoidAsync("hammerIt", imageRef);
+        }
+    }
+
+}

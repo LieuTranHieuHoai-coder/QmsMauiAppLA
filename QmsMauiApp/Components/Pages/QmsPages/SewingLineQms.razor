@@ -1,0 +1,565 @@
+﻿@page "/sewing"
+@using CommunityToolkit.Maui.Views
+@using CurrieTechnologies.Razor.SweetAlert2
+@using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific
+@using A = Microsoft.Maui.Graphics;
+@using Microsoft.Maui.Graphics.Platform
+@using Newtonsoft.Json
+@using QMS.Models
+@using QMS.Models.QcModels
+@using QmsMauiApp.Business
+@using System.Text
+@using QmsMauiApp.XamlPages
+@inject NavigationManager NavLink
+@inject SweetAlertService Swal
+<div class="d-flex justify-content-center align-items-center">
+    <div class="col-lg-6 col-md-6 col-sm-12 col-12">
+        <div class="card">
+            <h2 class="card-title text-danger mt-2 text-center">Chuyền May Sửa Chữa</h2>
+            <div class="card-body">
+                <table class="table table-striped table-bordered">
+                    <thead>
+                        <tr>
+                            <th scope="col">#</th>
+                            <th scope="col">Chi tiết lỗi</th>
+                            <th scope="col">Trạng thái</th>
+                            <th scope="col">Xem</th>
+                            @* <th scope="col">Scan</th> *@
+                            <th scope="col">Xác nhận</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{
+                            int i = 0;
+                            string status = "";
+                        }
+                        @foreach (var item in defectPositionViews)
+                        {
+                            i++;
+                            <tr>
+                                <th scope="row">@i</th>
+                                <td><h4>@item.ImageID</h4></td>
+                                <td>
+                                    @if (item.ProcStatus == "" || item.ProcStatus == null)
+                                    {
+                                        <button class="btn btn-danger"><i class="fa fa-times"></i></button>
+                                    }
+                                    else
+                                    {
+                                        @if (item.ProcStatus == "P")
+                                        {
+                                            <button class="btn btn-warning"><i class="fas fa-wrench"></i></button>
+
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-success"><i class="fa fa-check"></i></button>
+                                        }
+
+                                    }
+                                </td>
+                                <td>
+
+                                    <button class="btn btn-info col m-1" @onclick="() => ShowImage(item.xIDImg)"><i class="fa fa-eye"></i></button>
+                                </td>
+                                @* <td>
+                                    @if (item.ProcStatus == "D")
+                                    {
+                                        <button class="btn btn-success col m-1" @onclick="() => ScanInfo(item)">
+                                            <i class="fa fa-qrcode"></i>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        @if (item.ProcStatus == "" || item.ProcStatus == null)
+                                        {
+                                            <button class="btn btn-danger col m-1" @onclick="() => ScanInfo(item)"><i class="fa fa-qrcode"></i></button>
+
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-warning col m-1" @onclick="() => ScanInfo(item)"><i class="fa fa-qrcode"></i></button>
+                                        }
+                                    }
+
+                                </td> *@
+                                <td>
+                                    @if (item.ProcStatus == "D")
+                                    {
+                                        <button class="btn btn-success col m-1" data-toggle="modal" data-target="#DoneProcess">
+                                            <i class="fa fa-check" aria-hidden="true"></i>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        @if (item.ProcStatus == "" || item.ProcStatus == null)
+                                        {
+                                            @if (item.DefineCode == "101" || item.DefineCode == "102")
+                                            {
+                                                <button class="btn btn-warning col m-1" @onclick="() => DoneProcess(item)"><i class="fas fa-wrench" aria-hidden="true"></i></button>
+                                            }
+                                            else
+                                            {
+                                                <form>
+                                                    <label class="custom-control custom-radio custom-control-inline">
+                                                        <input type="checkbox" @onchange="(e)=> AddListProcess(item,e.Value)" class="custom-control-input">
+                                                        <span class="custom-control-label">Sửa xong</span>
+                                                    </label>
+                                                </form>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <form>
+                                                <label class="custom-control custom-radio custom-control-inline">
+                                                    <input type="checkbox" @onchange="(e)=> AddListProcess(item,e.Value)" class="custom-control-input">
+                                                    <span class="custom-control-label">Sửa xong</span>
+                                                </label>
+                                            </form>
+                                        }
+                                        
+                                    }
+
+                                    <!-- Modal -->
+                                    <div class="modal fade" id="DoneProcess" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true" style="display: none;">
+                                        <div class="modal-dialog" role="document">
+                                            <div class="modal-content">
+                                                <div class="modal-header">
+                                                    <h2 class="modal-title text-success" id="exampleModalLabel">QC đang kiểm</h2>
+                                                    <a href="#" class="btn btn-secondary" data-dismiss="modal">Close</a>
+                                                </div>
+
+                                                
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Modal -->
+                                    <div class="modal fade" id="NotYetScan" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel1" aria-hidden="true" style="display: none;">
+                                        <div class="modal-dialog" role="document">
+                                            <div class="modal-content">
+                                                <div class="modal-header">
+                                                    <h2 class="modal-title text-success" id="exampleModalLabel1">Scan thẻ công nhân trước khi Pass áo</h2>
+                                                    <a href="#" class="btn btn-secondary" data-dismiss="modal">Close</a>
+                                                </div>
+
+
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+
+                    </tbody>
+                </table>
+                <button class="btn btn-info font-weight-bold col mb-1 mt-3 d-none"  @onclick="Reload">Tải lại trang</button>
+            </div>
+        </div>
+        <div class="row mb-1">
+            <button class="btn btn-lg btn-block btn-success col-3 m-auto fw-bold" @onclick="ScanListInfo">Quét Qr</button>
+            <button class="btn btn-lg btn-block btn-info col-3 m-auto fw-bold" @onclick="Reload">Tải lại trang</button>
+            <button class="btn btn-lg btn-block btn-warning col-3 m-auto fw-bold" disabled="@IsDisabled" @onclick="LinkScanDefect">Tiếp tục</button>
+        </div>
+    </div>
+</div>
+@code {
+    public QmsDefectBusiness qmsDefect = new QmsDefectBusiness();
+    public QmsSewingBusiness qmsSewing = new QmsSewingBusiness();
+    public List<DefectPositionView> defectPositionViews = new List<DefectPositionView>();
+    public List<DefectPositionView> doneList = new List<DefectPositionView>();
+    public int definecode = 0;
+    public string buttonColor { get; set; } = "red";
+    private bool IsDisabled = false;
+
+    private async void DisableButton()
+    {
+        IsDisabled = true;
+        await Task.Delay(3000); // Wait for 3 seconds
+        IsDisabled = false;
+    }
+    protected override async Task OnInitializedAsync()
+    {
+        RefreshList();
+        App.Current.On<Microsoft.Maui.Controls.PlatformConfiguration.Android>().UseWindowSoftInputModeAdjust(WindowSoftInputModeAdjust.Resize);
+    }
+    public async void RefreshList()
+    {
+        var result = await qmsDefect.ShowDefectList(Global.ObjClass.QcQrCode);
+        if (result == null)
+        {
+            await Swal.FireAsync(new SweetAlertOptions
+                {
+                    Title = "Áo chưa bắt lỗi",
+                    Text = "",
+                    Icon = SweetAlertIcon.Warning,
+                    CancelButtonText = "Đóng"
+                });
+        }
+        else
+        {
+            defectPositionViews = result;
+        }
+
+        StateHasChanged();
+    }
+    public async void DeleteDefect(DefectPositionView id)
+    {
+        var result = await qmsDefect.DeleteDefect(id);
+        if (result == 1)
+        {
+            await Swal.FireAsync(new SweetAlertOptions
+                {
+                    Title = "Thành Công!",
+                    Text = "Xóa thành công",
+                    Icon = SweetAlertIcon.Success,
+                    CancelButtonText = "Đóng"
+                });
+            RefreshList();
+        }
+        else
+        {
+            if (result == 0)
+            {
+                await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Lỗi!",
+                        Text = "Xóa không thành công",
+                        Icon = SweetAlertIcon.Error,
+                        CancelButtonText = "Đóng"
+                    });
+            }
+            else
+            {
+                await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Lỗi!",
+                        Text = Global.ObjClass.errorMes,
+                        Icon = SweetAlertIcon.Error,
+                        CancelButtonText = "Đóng"
+                    });
+            }
+        }
+    }
+    public async void ShowImage(string xidimg)
+    {
+        Global.ObjClass.DPID = xidimg;
+
+        //await App.Current.MainPage.Navigation.PushModalAsync(new ShowImage());
+        // var data = await App.Current.MainPage.ShowPopupAsync(new ShowImage());
+        // if (data == null)
+        // {
+
+        // }
+
+        NavLink.NavigateTo("/loadimage");
+    }
+    public async void Pass()
+    {
+        var result = await qmsDefect.PassDefect(defectPositionViews);
+        if (result.Equals("linkscan"))
+        {
+            await Swal.FireAsync(new SweetAlertOptions
+                {
+                    Title = "Thành Công!",
+                    Text = "Áo pass thành công",
+                    Icon = SweetAlertIcon.Success,
+                    CancelButtonText = "Đóng"
+                });
+            var data = await App.Current.MainPage.ShowPopupAsync(new ScanQrDefect("recheck"));
+            await Swal.FireAsync(new SweetAlertOptions
+                {
+                    Title = "Thông báo!",
+                    Text = "Camera bị đóng",
+                    Icon = SweetAlertIcon.Error,
+                    CancelButtonText = "Đóng"
+                });
+        }
+        else
+        {
+            if (result.Equals("passdefect"))
+            {
+                await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Pass Lỗi Thành Công!",
+                        Text = "",
+                        Icon = SweetAlertIcon.Success,
+                        CancelButtonText = "Đóng"
+                    });
+                RefreshList();
+            }
+            else
+            {
+                await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Lỗi!",
+                        Text = Global.ObjClass.errorMes,
+                        Icon = SweetAlertIcon.Error,
+                        CancelButtonText = "Đóng"
+                    });
+                RefreshList();
+            }
+        }
+    }
+    public async void PassC()
+    {
+        var result = await qmsDefect.PassDefect(defectPositionViews);
+        if (result.Equals("PassC"))
+        {
+            await Swal.FireAsync(new SweetAlertOptions
+                {
+                    Title = "Thành Công!",
+                    Text = "Áo hàng C",
+                    Icon = SweetAlertIcon.Success,
+                    CancelButtonText = "Đóng"
+                });
+            var data = await App.Current.MainPage.ShowPopupAsync(new ScanQrDefect("recheck"));
+            await Swal.FireAsync(new SweetAlertOptions
+                {
+                    Title = "Thông báo!",
+                    Text = "Camera bị đóng",
+                    Icon = SweetAlertIcon.Error,
+                    CancelButtonText = "Đóng"
+                });
+        }
+        else
+        {
+            if (result.Equals("PassFail"))
+            {
+                await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Pass Lỗi Không Thành Công!",
+                        Text = "",
+                        Icon = SweetAlertIcon.Error,
+                        CancelButtonText = "Đóng"
+                    });
+                RefreshList();
+            }
+            else
+            {
+                await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Lỗi!",
+                        Text = Global.ObjClass.errorMes,
+                        Icon = SweetAlertIcon.Error,
+                        CancelButtonText = "Đóng"
+                    });
+                RefreshList();
+            }
+        }
+    }
+    public async void LinkScanDefect()
+    {
+        var data = await App.Current.MainPage.ShowPopupAsync(new ScanQrDefect("recheck"));
+        if (data == null)
+        {
+            IsDisabled = false;
+            StateHasChanged();
+        }
+        else
+        {
+            if (data.Equals("recheck"))
+            {
+                NavLink.NavigateTo("/sewing");
+                var result = await qmsDefect.ShowDefectList(Global.ObjClass.QcQrCode);
+                defectPositionViews = result;
+
+                StateHasChanged();
+            }
+            else
+            {
+                if (data.Equals("wrongQR"))
+                {
+                    await Swal.FireAsync(new SweetAlertOptions
+                        {
+                            Title = "Thông báo!",
+                            Text = "Sai mã Qrcode",
+                            Icon = SweetAlertIcon.Warning,
+                            CancelButtonText = "Đóng"
+                        });
+                }
+                else
+                {
+                    if (data.Equals("LinkDefect"))
+                    {
+                        await Swal.FireAsync(new SweetAlertOptions
+                            {
+                                Title = "Thông báo!",
+                                Text = "Áo này chưa bắt lỗi",
+                                Icon = SweetAlertIcon.Warning,
+                                CancelButtonText = "Đóng"
+                            });
+                    }
+                    else
+                    {
+                        if (data.Equals("FailDetail"))
+                        {
+                            await Swal.FireAsync(new SweetAlertOptions
+                                {
+                                    Title = "Thông báo!",
+                                    Text = "API Insert to DetailQcQrCode fail",
+                                    Icon = SweetAlertIcon.Error,
+                                    CancelButtonText = "Đóng"
+                                });
+                        }
+                        else
+                        {
+                            await Swal.FireAsync(new SweetAlertOptions
+                                {
+                                    Title = "Thông báo!",
+                                    Text = Global.ObjClass.errorMes,
+                                    Icon = SweetAlertIcon.Error,
+                                    CancelButtonText = "Đóng"
+                                });
+                        }
+                    }
+
+                }
+            }
+        }
+    }
+  
+    public async void ScanListInfo()
+    {
+        DefectProcessStatus defect = new DefectProcessStatus();
+        if (doneList.Count <= 0 )
+        {
+            await Swal.FireAsync(new SweetAlertOptions
+                {
+                    Title = "Thông Báo!",
+                    Text = "Bạn chưa chọn công đoạn để Pass",
+                    Icon = SweetAlertIcon.Error,
+                    CancelButtonText = "Đóng"
+                });
+        }
+        else
+        {
+            var result = await App.Current.MainPage.ShowPopupAsync(new ScanSewingLine(defect, "SaveWorker"));
+            if (result == null)
+            {
+                await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Thông Báo!",
+                        Text = "Camera bị đóng",
+                        Icon = SweetAlertIcon.Error,
+                        CancelButtonText = "Đóng"
+                    });
+            }
+            else
+            {
+                if (result.Equals("Ok"))
+                {
+                    HttpClient client = new HttpClient();
+                    for (int i = 0; i < doneList.Count; i++)
+                    {
+                        defect.ProcessPerson = Global.ObjClass.SaveWorker;
+                        defect.LastProcessPerson = Global.ObjClass.SaveWorker;
+                        defect.Id = doneList[i].Id;
+                        defect.DefectId = doneList[i].xID;
+
+                        var json = JsonConvert.SerializeObject(defect);
+                        var data = new StringContent(json, Encoding.UTF8, "application/json");
+                        await client.PostAsync(Global.ApiUrls.qmsApiUrl + "/qc/defect/SaveDefectProcess", data);
+                        await qmsSewing.SaveDefectProcess(defect);
+
+                        RefreshList();
+                        StateHasChanged();
+                    }
+                }
+                else
+                {
+                    await Swal.FireAsync(new SweetAlertOptions
+                        {
+                            Title = "Thông Báo!",
+                            Text = "Lưu thất bại",
+                            Icon = SweetAlertIcon.Error,
+                            CancelButtonText = "Đóng"
+                        });
+                }
+            }
+        }
+        
+
+    }
+    public async void DoneProcess(DefectPositionView item)
+    {
+        HttpClient client = new HttpClient();
+        string uid = "";
+        
+        if (Global.ObjClass.userid == null || (Global.ObjClass.userid == ""))
+        {
+            uid = Global.ObjClass.LoggedUser.Uid;
+        }
+        else
+        {
+            uid = Global.ObjClass.userid;
+        }
+
+        if (item.ProcStatus == "D")
+        {
+            await Swal.FireAsync(new SweetAlertOptions
+                {
+                    Title = "Qc đang kiểm",
+                    Text = "",
+                    Icon = SweetAlertIcon.Warning,
+                    CancelButtonText = "Đóng"
+                });
+        }
+        else
+        {
+            DefectProcessStatus defect = new DefectProcessStatus();
+            defect.ProcessPerson = uid;
+            defect.LastProcessPerson = uid;
+            defect.Id = item.Id;
+            defect.DefectId = item.xID;
+            var ProcStatus = item.ProcStatus;
+            var result = await qmsSewing.SaveDefectProcess(defect);
+            if (result.Equals("NoWorkersToFix"))
+            {
+                await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Chưa có công nhân sửa",
+                        Text = "",
+                        Icon = SweetAlertIcon.Warning,
+                        CancelButtonText = "Đóng"
+                    });
+                RefreshList();
+            }
+            else
+            {
+                await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Sửa thành công",
+                        Text = "",
+                        Icon = SweetAlertIcon.Success,
+                        CancelButtonText = "Đóng"
+                    });
+                RefreshList();
+            }
+        }
+    }
+    public void AddListProcess(DefectPositionView item, object checkedValue)
+    {
+        bool value = (bool)checkedValue;
+        DefectPositionView defectPosition = new DefectPositionView();
+        if (value)
+        {
+            defectPosition = item;
+            doneList.Add(defectPosition);
+        }
+        else
+        {
+            for (int i = 0; i < doneList.Count; i++)
+            {
+                if (item.xID == doneList[i].xID)
+                {
+                    doneList.RemoveAt(i);
+                }
+            }
+        }
+    }
+    public void Reload()
+    {
+        NavLink.Refresh();
+    }
+}

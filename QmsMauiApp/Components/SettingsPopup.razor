@@ -1,0 +1,256 @@
+﻿@using CommunityToolkit.Maui.Views
+@using QmsMauiApp.Global
+@using CurrieTechnologies.Razor.SweetAlert2
+@inject SweetAlertService Swal
+
+<div class="popup-overlay">
+    <div class="popup-container">
+        <div class="popup-header">
+            <h4>Cấu Hình Server</h4>
+            <button type="button" class="btn-close" @onclick="ClosePopup">×</button>
+        </div>
+
+        <div class="popup-body">
+            <EditForm Model="@configModel" OnValidSubmit="SaveConfiguration">
+                <DataAnnotationsValidator />
+
+                <div class="form-group">
+                    <label class="form-label">EIP Server URL (Mặc định: @ApiUrls.DEFAULT_QMS_API)</label>
+                    <input class="form-control" @bind-value="configModel.EipUrl" placeholder="Nhập link server..." />
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">QVN Server URL (Mặc định: @ApiUrls.DEFAULT_API_LOCAL)</label>
+                    <input class="form-control" @bind-value="configModel.QvnUrl" placeholder="Nhập link server..." />
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">QVL Server URL (Mặc định: @ApiUrls.DEFAULT_API_LOCAL_LA)</label>
+                    <input class="form-control" @bind-value="configModel.QvlUrl" placeholder="Nhập link server..." />
+                </div>
+
+                <div class="popup-footer">
+                    <button type="button" class="btn btn-warning" @onclick="ResetToDefault">
+                        <i class="fa fa-refresh"></i> Mặc định
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fa fa-save"></i> Lưu
+                    </button>
+                    <button type="button" class="btn btn-danger" @onclick="ClosePopup">
+                        <i class="fa fa-times"></i> Đóng
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Style giữ nguyên như cũ của bạn hoặc tùy chỉnh thêm */
+    .popup-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.5);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 9999;
+    }
+
+    .popup-container {
+        background: white;
+        border-radius: 8px;
+        width: 90%;
+        max-width: 500px;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+    }
+
+    .popup-header {
+        padding: 1rem;
+        border-bottom: 1px solid #dee2e6;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background-color: #f8f9fa;
+        border-radius: 8px 8px 0 0;
+    }
+
+        .popup-header h4 {
+            margin: 0;
+            font-size: 1.2rem;
+        }
+
+    .btn-close {
+        background: none;
+        border: none;
+        font-size: 1.5rem;
+        cursor: pointer;
+    }
+
+    .popup-body {
+        padding: 1.5rem;
+    }
+
+    .form-group {
+        margin-bottom: 1rem;
+    }
+
+    .form-label {
+        font-weight: 600;
+        margin-bottom: 0.5rem;
+        display: block;
+        font-size: 0.9rem;
+    }
+
+    .form-control {
+        width: 100%;
+        padding: 0.5rem;
+        border: 1px solid #ced4da;
+        border-radius: 4px;
+    }
+
+    .popup-footer {
+        display: flex;
+        gap: 0.5rem;
+        justify-content: flex-end;
+        margin-top: 1.5rem;
+    }
+
+    .btn {
+        padding: 0.5rem 1rem;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        color: white;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .btn-primary {
+        background-color: #007bff;
+    }
+
+    .btn-secondary {
+        background-color: #6c757d;
+    }
+
+    .btn-danger {
+        background-color: #dc3545;
+    }
+
+    .btn-warning {
+        background-color: #ffc107;
+        color: #000;
+    }
+</style>
+
+@code {
+    private ServerConfigModel configModel = new();
+
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnConfigSaved { get; set; }
+
+    protected override void OnInitialized()
+    {
+        // Load giá trị hiện tại (có thể là mặc định hoặc giá trị đã lưu)
+        LoadCurrentSettings();
+    }
+
+    private void LoadCurrentSettings()
+    {
+        configModel.EipUrl = ApiUrls.qmsApiUrl;
+        configModel.QvnUrl = ApiUrls.apiLocal;
+        configModel.QvlUrl = ApiUrls.apiLocalLA;
+    }
+
+    private async Task SaveConfiguration()
+    {
+        try
+        {
+            // 1. Xử lý EIP URL
+            if (string.IsNullOrWhiteSpace(configModel.EipUrl))
+                Preferences.Remove(ApiUrls.KEY_QMS_URL); // Xóa trắng => Về mặc định
+            else
+            {
+                if (!IsValidUrl(configModel.EipUrl)) { await ShowError("Link EIP không hợp lệ"); return; }
+                ApiUrls.qmsApiUrl = CleanUrl(configModel.EipUrl);
+            }
+
+            // 2. Xử lý QVN URL
+            if (string.IsNullOrWhiteSpace(configModel.QvnUrl))
+                Preferences.Remove(ApiUrls.KEY_API_LOCAL);
+            else
+            {
+                if (!IsValidUrl(configModel.QvnUrl)) { await ShowError("Link QVN không hợp lệ"); return; }
+                ApiUrls.apiLocal = CleanUrl(configModel.QvnUrl);
+            }
+
+            // 3. Xử lý QVL URL
+            if (string.IsNullOrWhiteSpace(configModel.QvlUrl))
+                Preferences.Remove(ApiUrls.KEY_API_LOCAL_LA);
+            else
+            {
+                if (!IsValidUrl(configModel.QvlUrl)) { await ShowError("Link QVL không hợp lệ"); return; }
+                ApiUrls.apiLocalLA = CleanUrl(configModel.QvlUrl);
+            }
+
+            await Swal.FireAsync(new SweetAlertOptions { Title = "Thành công", Text = "Đã lưu cấu hình server!", Icon = SweetAlertIcon.Success, Timer = 1500 });
+
+            await OnConfigSaved.InvokeAsync();
+            await ClosePopup();
+        }
+        catch (Exception ex)
+        {
+            await ShowError(ex.Message);
+        }
+    }
+
+    private async Task ResetToDefault()
+    {
+        var result = await Swal.FireAsync(new SweetAlertOptions
+        {
+            Title = "Khôi phục mặc định?",
+            Text = "Tất cả các đường dẫn sẽ trở về cấu hình gốc.",
+            Icon = SweetAlertIcon.Question,
+            ShowCancelButton = true,
+            ConfirmButtonText = "Đồng ý"
+        });
+
+        if (result.IsConfirmed)
+        {
+            ApiUrls.ResetToDefaults();
+            LoadCurrentSettings(); // Reload lại UI để hiện giá trị mặc định
+            StateHasChanged();
+            await Swal.FireAsync("Đã khôi phục", "", SweetAlertIcon.Success);
+        }
+    }
+
+    private async Task ClosePopup() => await OnClose.InvokeAsync();
+
+    // Helper: Bỏ dấu gạch chéo cuối cùng để tránh lỗi nối chuỗi
+    private string CleanUrl(string url) => url.Trim().TrimEnd('/');
+
+    private bool IsValidUrl(string url)
+    {
+        return Uri.TryCreate(url, UriKind.Absolute, out Uri uriResult)
+            && (uriResult.Scheme == Uri.UriSchemeHttp || uriResult.Scheme == Uri.UriSchemeHttps);
+    }
+
+    private async Task ShowError(string msg)
+    {
+        await Swal.FireAsync("Lỗi", msg, SweetAlertIcon.Error);
+    }
+
+    public class ServerConfigModel
+    {
+        public string EipUrl { get; set; } = "";
+        public string QvnUrl { get; set; } = "";
+        public string QvlUrl { get; set; } = "";
+    }
+}

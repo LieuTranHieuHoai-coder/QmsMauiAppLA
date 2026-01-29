@@ -1,0 +1,276 @@
+﻿@page "/settingqms"
+@using CurrieTechnologies.Razor.SweetAlert2
+@using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific
+@using QMS.Models
+@using QmsMauiApp.Business
+@inject NavigationManager NavLink
+@inject SweetAlertService Swal
+
+<style>
+    html, body {
+        height: 100%;
+    }
+
+    .loading-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 20000; /* Z-Index cao */
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+</style>
+
+@if (isLoading)
+{
+    <div class="loading-overlay">
+        <div class="spinner-border text-primary" style="width: 3rem; height: 3rem;" role="status">
+            <span class="visually-hidden">Đang tải...</span>
+        </div>
+    </div>
+}
+
+<div class="vh-100 d-flex justify-content-center align-items-center">
+    <div class="col-lg-6 col-md-6 col-sm-12 col-12">
+        <div class="card">
+            <div class="card-header text-center">
+                <div class="nav-link" style="cursor:pointer" @onclick="GoBack">
+                    <img class="logo-img" src="../assets/images/qmslogo.png" alt="logo">
+                </div>
+                <span class="splash-description">Work Place</span>
+            </div>
+            <div class="card-body">
+                <!-- Select Site -->
+                <select class="form-select form-control form-control-lg mb-3" @onchange='SetLocation'>
+                    @foreach (var item in _xSite)
+                    {
+                        <option value="@item.FactoryName" selected="@(_site == item.FactoryName)">
+                            @item.FactoryName
+                        </option>
+                    }
+                </select>
+
+                <!-- Select Factory -->
+                <select class="form-select form-control form-control-lg mb-3" @onchange="OnFactoryChanged">
+                    @foreach (var item in _xFactories)
+                    {
+                        <option value="@item.ProductionWorkShop" selected="@(_factory == item.ProductionWorkShop)">
+                            @item.ProductionWorkShop
+                        </option>
+                    }
+                </select>
+
+                <!-- Select Line -->
+                <select class="form-select form-control form-control-lg mb-3" @bind="_line">
+                    @foreach (var item in _xLines)
+                    {
+                        <option value="@item.SewingLine" selected="@(_line == item.SewingLine)">
+                            @item.SewingLine
+                        </option>
+                    }
+                </select>
+
+                <div class="d-grid gap-2">
+                    <button class="btn btn-primary btn-lg" @onclick="LinkFunc" disabled="@isLoading">Lưu</button>
+                    <button class="btn btn-secondary btn-lg" @onclick="GoBack" disabled="@isLoading">Quay Lại</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    // Inject service thay vì new instance nếu có thể, hoặc giữ nguyên nếu đã đăng ký DI
+    public QmsSettingBusiness qmsSetting = new QmsSettingBusiness();
+    public QmsQcJobBusiness qcJobBusiness = new QmsQcJobBusiness();
+
+    private bool isLoading = false;
+
+    // Properties
+    public string _site { get; set; } = Global.ObjClass.WorkingSite;
+    public string _factory { get; set; } = Global.ObjClass.WorkingFactory;
+    public string _line { get; set; } = Global.ObjClass.WorkingLine;
+
+    // Lists
+    public List<xFactory> _xSite = new List<xFactory>();
+    public List<xFactory> _xFactories = new List<xFactory>();
+    public List<xFactory> _xLines = new List<xFactory>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            isLoading = true; // Hiện loading khi khởi tạo
+            _xSite = await qmsSetting.GetSites() ?? new List<xFactory>();
+
+            if (_xSite.Any())
+            {
+                // Logic chọn mặc định thông minh: Nếu Global có giá trị thì dùng, không thì lấy phần tử đầu
+                if (string.IsNullOrEmpty(_site) || !_xSite.Any(x => x.FactoryName == _site))
+                {
+                    _site = _xSite[0].FactoryName;
+                }
+                Global.ObjClass.WorkingSite = _site;
+
+                await LoadFactoriesAsync(_site);
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+
+        App.Current.On<Microsoft.Maui.Controls.PlatformConfiguration.Android>()
+            .UseWindowSoftInputModeAdjust(WindowSoftInputModeAdjust.Resize);
+    }
+
+    // Tách hàm load Factory để tái sử dụng
+    private async Task LoadFactoriesAsync(string site)
+    {
+        _xFactories = await qmsSetting.GetFactories(site) ?? new List<xFactory>();
+        if (_xFactories.Any())
+        {
+            if (string.IsNullOrEmpty(_factory) || !_xFactories.Any(x => x.ProductionWorkShop == _factory))
+            {
+                _factory = _xFactories[0].ProductionWorkShop;
+            }
+            Global.ObjClass.WorkingFactory = _factory;
+
+            await LoadLinesAsync(site, _factory);
+        }
+        else
+        {
+            _xLines.Clear();
+            _factory = "";
+            _line = "";
+        }
+    }
+
+    // Tách hàm load Lines
+    private async Task LoadLinesAsync(string site, string factory)
+    {
+        _xLines = await qmsSetting.GetSewLines(site, factory) ?? new List<xFactory>();
+        if (_xLines.Any())
+        {
+            if (string.IsNullOrEmpty(_line) || !_xLines.Any(x => x.SewingLine == _line))
+            {
+                _line = _xLines[0].SewingLine;
+            }
+            Global.ObjClass.WorkingLine = _line;
+        }
+        else
+        {
+            _line = "";
+        }
+    }
+
+    public void GoBack() => NavLink.NavigateTo("/");
+
+    public async Task LinkFunc()
+    {
+        if (isLoading) return; // Chống spam click
+
+        try
+        {
+            isLoading = true;
+            StateHasChanged();
+
+            // Validate cơ bản trước khi gọi API
+            if (string.IsNullOrEmpty(_site) || string.IsNullOrEmpty(_factory) || string.IsNullOrEmpty(_line))
+            {
+                isLoading = false;
+                StateHasChanged();
+                await Swal.FireAsync(new SweetAlertOptions { Title = "Cảnh báo", Text = "Vui lòng chọn đầy đủ thông tin", Icon = SweetAlertIcon.Warning });
+                return;
+            }
+
+            var result = await qmsSetting.SaveWorkPlace(_site, _factory, _line);
+
+            if (result == "Ok")
+            {
+                await LoadStylesWithRetry();
+
+                // TẮT LOADING TRƯỚC KHI HIỆN ALERT
+                isLoading = false;
+                StateHasChanged();
+
+                if (Global.ObjClass.ListStyles == null || !Global.ObjClass.ListStyles.Any())
+                {
+                    await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Thông Báo!",
+                        Text = "Không tìm thấy kế hoạch. Hàng vớt, hàng trễ kế hoạch hoặc sai chuyền.",
+                        Icon = SweetAlertIcon.Warning
+                    });
+                    return;
+                }
+
+                // Thành công
+                Global.ObjClass.PlanNo = Global.ObjClass.ListStyles[0].PlanNo;
+                Global.ObjClass.Style = Global.ObjClass.ListStyles[0].Style;
+                NavLink.NavigateTo("/function");
+            }
+            else
+            {
+                isLoading = false;
+                StateHasChanged();
+
+                await Swal.FireAsync(new SweetAlertOptions
+                {
+                    Title = result == "NotFound" ? "Thông Báo!" : "Lỗi!",
+                    Text = result == "NotFound" ? "Không tìm thấy thông tin xưởng" : result,
+                    Icon = result == "NotFound" ? SweetAlertIcon.Warning : SweetAlertIcon.Error
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            isLoading = false;
+            StateHasChanged();
+            await Swal.FireAsync(new SweetAlertOptions { Title = "Lỗi!", Text = ex.Message, Icon = SweetAlertIcon.Error });
+        }
+    }
+
+    private async Task LoadStylesWithRetry()
+    {
+        // Thử tối đa 3 lần
+        for (int i = 0; i < 3; i++)
+        {
+            Global.ObjClass.ListStyles = await qcJobBusiness.GetStyle(_line);
+            if (Global.ObjClass.ListStyles?.Any() == true) return;
+
+            await Task.Delay(500); // Đợi 500ms trước khi thử lại
+        }
+    }
+
+    // Sự kiện Change cho Site
+    public async void SetLocation(ChangeEventArgs args)
+    {
+        _site = args.Value?.ToString() ?? "";
+        Global.ObjClass.WorkingSite = _site;
+
+        // Reset Factory & Line khi đổi Site
+        _factory = "";
+        _line = "";
+
+        await LoadFactoriesAsync(_site);
+        StateHasChanged();
+    }
+
+    // Sự kiện Change cho Factory (Dùng ChangeEventArgs để bắt value chuẩn hơn @bind)
+    public async void OnFactoryChanged(ChangeEventArgs args)
+    {
+        _factory = args.Value?.ToString() ?? "";
+        Global.ObjClass.WorkingFactory = _factory;
+
+        // Reset Line khi đổi Factory
+        _line = "";
+
+        await LoadLinesAsync(_site, _factory);
+        StateHasChanged();
+    }
+}

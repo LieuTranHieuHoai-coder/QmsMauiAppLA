@@ -1,0 +1,674 @@
+﻿@page "/daily-report"
+@using CommunityToolkit.Maui.Views
+@using CurrieTechnologies.Razor.SweetAlert2
+@using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific
+@using A = Microsoft.Maui.Graphics;
+@using Microsoft.Maui.Graphics.Platform
+@using Newtonsoft.Json
+@using Plugin.Media
+@using Plugin.Media.Abstractions
+@using QMS.Models
+@using QMS.Models.QcModels
+@using QMS.ViewModels
+@using QmsMauiApp.Business
+@using System.Text
+@using QmsMauiApp.Global
+@using QmsMauiApp.Models.QmsModels
+@using QmsMauiApp.XamlPages
+@inject NavigationManager NavLink
+@inject SweetAlertService Swal
+@using QmsMauiApp.Services
+@using System.Globalization
+@using System.Security
+
+<div class="container-fluid p-3" style="background-color: #F5F7FA;">
+
+    <!-- ======================= HEADER ======================= -->
+    <div class="d-flex justify-content-between align-items-center bg-primary text-white p-3 rounded-top shadow-sm">
+        <div>
+            <h4 class="mb-0 fw-bold">BÁO CÁO HẰNG NGÀY</h4>
+            <small>Daily Production Report</small>
+        </div>
+        <button class="btn btn-close btn-close-white" aria-label="Close" @onclick="LinkFunction"></button>
+    </div>
+
+    <div class="row">
+        <!-- ... (GIỮ NGUYÊN PHẦN BỘ LỌC TỔNG VÀ CHART SUMMARY BÊN TRÁI) ... -->
+        <div class="col-12 col-lg-4 col-xl-3">
+            <div class="card shadow-sm mt-3">
+                <div class="card-body">
+                    <h5 class="card-title fw-bold text-secondary-emphasis"><i class="fas fa-filter me-2"></i>BỘ LỌC TÌM KIẾM</h5>
+                    <hr />
+                    <div class="vstack gap-3">
+                        <div>
+                            <label for="dateFrom" class="form-label small">Từ ngày</label>
+                            <input type="date" id="dateFrom" class="form-control" @bind="fromDate" />
+                        </div>
+                        <div>
+                            <label for="dateTo" class="form-label small">Đến ngày</label>
+                            <input type="date" id="dateTo" class="form-control" @bind="toDate" />
+                        </div>
+                        <div>
+                            <label for="factoryPicker" class="form-label small">Xưởng sản xuất</label>
+                            <select id="factoryPicker" class="form-select" @onchange="OnFactoryChanged">
+                                <option value="">Chọn xưởng...</option>
+                                @foreach (var factory in factories)
+                                {
+                                    <option value="@factory.ProductionWorkShop">@factory.ProductionWorkShop</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label for="linePicker" class="form-label small">Chuyền may</label>
+                            <select id="linePicker" class="form-select" @bind="SLine">
+                                <option value="">Chọn chuyền...</option>
+                                @if (lines.Any())
+                                {
+                                    @foreach (var line in lines)
+                                    {
+                                        <option value="@line.SewingLine">@line.SewingLine</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+                        <div class="d-grid">
+                            <button class="btn btn-primary" @onclick="QueryData" disabled="@isLoading">
+                                @if (isLoading)
+                                {
+                                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                    <span class="ms-1">Đang tải...</span>
+                                }
+                                else
+                                {
+                                    <i class="fas fa-search me-2"></i>
+                                    <span>Truy Vấn</span>
+                                }
+                            </button>
+                        </div>
+                        <div class="d-grid">
+                            <button class="btn btn-info text-white" @onclick="ShowDefectModal" disabled="@isLoadingDefect">
+                                @if (isLoadingDefect)
+                                {
+                                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                    <span class="ms-1">Đang tải...</span>
+                                }
+                                else
+                                {
+                                    <i class="fas fa-bug me-2"></i>
+                                    <span>Xem Mã Lỗi</span>
+                                }
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SUMMARY STATS (Sẽ tự động cập nhật theo filter bảng) -->
+            <div class="card shadow-sm mt-3">
+                <div class="card-body">
+                    <h5 class="card-title fw-bold text-secondary-emphasis"><i class="fas fa-chart-pie me-2"></i>TỔNG KẾT</h5>
+                    <hr />
+                    <div class="row g-3">
+                        <div class="col-6">@RenderSummaryCard("Tổng SL", totalQty.ToString("N0"), "PCS", "fa-box", "primary")</div>
+                        <div class="col-6">@RenderSummaryCard("Đạt", totalPass.ToString("N0"), "PCS", "fa-check-circle", "success")</div>
+                        <div class="col-6">@RenderSummaryCard("Chưa sửa", totalDefect.ToString("N0"), "PCS", "fa-times-circle", "danger")</div>
+                        <div class="col-6">@RenderSummaryCard("Hàng sửa đạt", repairedQty.ToString("N0"), "PCS", "fa-wrench", "info")</div>
+                        <div class="col-6">@RenderSummaryCard("Lỗi hôm nay", defectByDay.ToString("N0"), "PCS", "fa-calendar", "warning")</div>
+                        <div class="col-6">@RenderSummaryCard("Tỷ lệ đạt", passPercent, "%", "fa-chart-line", "success")</div>
+                        <div class="col-6">@RenderSummaryCard("Tỷ lệ lỗi", defectPercent, "%", "fa-exclamation-triangle", "warning")</div>
+                        <div class="col-6">@RenderSummaryCard("Hàng sửa còn lỗi", repairing.ToString("N0"), "PCS", "fa-times-circle", "danger")</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-8 col-xl-9">
+            <!-- ======================= DATA TABLE SECTION ======================= -->
+            <div class="card shadow-sm mt-3">
+                <div class="card-body">
+                    <h5 class="card-title fw-bold text-secondary-emphasis"><i class="fas fa-table me-2"></i>KẾT QUẢ TÌM KIẾM</h5>
+
+                    <div class="table-responsive mt-3" style="max-height: 800px; overflow-y: auto;">
+                        <table class="table table-bordered table-hover sticky-header" style="min-width: 900px;">
+                            <thead class="table-light text-center" style="position: sticky; top: 0; z-index: 10;">
+                                <!-- Dòng tiêu đề -->
+                                <tr>
+                                    <th>Ngày</th>
+                                    <th>KH</th>
+                                    <th>Mùa</th>
+                                    <th>Tháng</th>
+                                    <th>Mã</th>
+                                    <th>Màu</th>
+                                    <th>Size</th>
+                                    <th>QTY</th>
+                                    <th>Đạt</th>
+                                    <th>Chưa sửa</th>
+                                    <th>Hàng sửa</th>
+                                </tr>
+                                <!-- Dòng bộ lọc dạng Dropdown (Select) -->
+                                <tr class="bg-white">
+                                    <th>
+                                        <select class="form-select form-select-sm" @bind="F_Date">
+                                            <option value="">Tất cả</option>
+                                            @foreach (var item in opt_Dates)
+                                            {
+                                                <option value="@item">@item</option>
+                                            }
+                                        </select>
+                                    </th>
+                                    <th>
+                                        <select class="form-select form-select-sm" @bind="F_Customer">
+                                            <option value="">Tất cả</option>
+                                            @foreach (var item in opt_Customers)
+                                            {
+                                                <option value="@item">@item</option>
+                                            }
+                                        </select>
+                                    </th>
+                                    <th>
+                                        <select class="form-select form-select-sm" @bind="F_Season">
+                                            <option value="">Tất cả</option>
+                                            @foreach (var item in opt_Seasons)
+                                            {
+                                                <option value="@item">@item</option>
+                                            }
+                                        </select>
+                                    </th>
+                                    <th>
+                                        <select class="form-select form-select-sm" @bind="F_Month">
+                                            <option value="">Tất cả</option>
+                                            @foreach (var item in opt_Months)
+                                            {
+                                                <option value="@item">@item</option>
+                                            }
+                                        </select>
+                                    </th>
+                                    <th>
+                                        <select class="form-select form-select-sm" @bind="F_Style">
+                                            <option value="">Tất cả</option>
+                                            @foreach (var item in opt_Styles)
+                                            {
+                                                <option value="@item">@item</option>
+                                            }
+                                        </select>
+                                    </th>
+                                    <th>
+                                        <select class="form-select form-select-sm" @bind="F_Color">
+                                            <option value="">Tất cả</option>
+                                            @foreach (var item in opt_Colors)
+                                            {
+                                                <option value="@item">@item</option>
+                                            }
+                                        </select>
+                                    </th>
+                                    <th>
+                                        <select class="form-select form-select-sm" @bind="F_Size">
+                                            <option value="">Tất cả</option>
+                                            @foreach (var item in opt_Sizes)
+                                            {
+                                                <option value="@item">@item</option>
+                                            }
+                                        </select>
+                                    </th>
+                                    <th colspan="4" class="text-muted small align-middle text-center">
+                                        <button class="btn btn-sm btn-outline-secondary" @onclick="ResetFilters" title="Xóa bộ lọc">
+                                            <i class="fas fa-sync-alt"></i>
+                                        </button>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (isLoading)
+                                {
+                                    <tr><td colspan="11" class="text-center p-5"><span class="spinner-border text-primary"></span></td></tr>
+                                }
+                                else if (!filteredReportData.Any())
+                                {
+                                    <tr><td colspan="11" class="text-center p-5">Không có dữ liệu phù hợp.</td></tr>
+                                }
+                                else
+                                {
+                                    @foreach (var item in filteredReportData)
+                                    {
+                                        <tr style="background-color:@item.BgColor;">
+                                            <td class="text-center">@item.CreateDated.ToString("yyyy/MM/dd")</td>
+                                            <td>@item.Customer</td>
+                                            <td class="text-center">@item.Season</td>
+                                            <td class="text-center">@item.BuyMonth</td>
+                                            <td>@item.Style</td>
+                                            <td>@item.ColorName</td>
+                                            <td class="text-center">@item.SizeName</td>
+                                            <td class="text-center fw-bold">@item.Qty</td>
+                                            <td class="text-center fw-bold text-success">@item.PassQty</td>
+                                            <td class="text-center fw-bold text-danger">@item.DefectQty</td>
+                                            <td class="text-center fw-bold text-warning">@item.RepairedQty</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                            <!-- Footer tính tổng -->
+                            @if (!isLoading && filteredReportData.Any())
+                            {
+                                <tfoot style="position: sticky; bottom: 0; z-index: 10; background-color: #e2e3e5;">
+                                    <tr class="fw-bold border-top border-dark">
+                                        <td colspan="7" class="text-end text-uppercase">Tổng cộng:</td>
+                                        <td class="text-center text-primary">@filteredReportData.Sum(x => x.Qty).ToString("N0")</td>
+                                        <td class="text-center text-success">@filteredReportData.Sum(x => x.PassQty).ToString("N0")</td>
+                                        <td class="text-center text-danger">@filteredReportData.Sum(x => x.DefectQty).ToString("N0")</td>
+                                        <td class="text-center text-warning">@filteredReportData.Sum(x => x.RepairedQty).ToString("N0")</td>
+                                    </tr>
+                                </tfoot>
+                            }
+                        </table>
+                    </div>
+                    <div class="text-center text-muted small mt-2">💡 Dữ liệu tổng hợp và biểu đồ sẽ thay đổi theo kết quả lọc bên trên.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================= DEFECT DETAIL MODAL (GIỮ NGUYÊN) ======================= -->
+@if (showDefectModal)
+{
+    <!-- (Code Modal giữ nguyên như cũ của bạn) -->
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header bg-info text-white">
+                    <h5 class="modal-title"><i class="fas fa-bug me-2"></i>CHI TIẾT MÃ LỖI</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseDefectModal"></button>
+                </div>
+                <div class="modal-body">
+                    @if (isLoadingDefect)
+                    {
+                        <div class="text-center p-5">
+                            <span class="spinner-border text-info"></span>
+                            <p class="mt-3">Đang tải dữ liệu...</p>
+                        </div>
+                    }
+                    else if (!defectData.Any())
+                    {
+                        <div class="alert alert-warning text-center">
+                            <i class="fas fa-exclamation-triangle me-2"></i>Không có dữ liệu lỗi.
+                        </div>
+                    }
+                    else
+                    {
+                        <!-- Summary Section -->
+                        <div class="card shadow-sm mt-3">
+                            <div class="card-header bg-light">
+                                <h6 class="mb-0 fw-bold"><i class="fas fa-chart-bar me-2"></i>TỔNG HỢP THEO MÃ LỖI</h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="row g-3">
+                                    @foreach (var group in GetDefectSummary())
+                                    {
+                                        <div class="col-md-6 col-lg-4">
+                                            <div class="alert alert-danger mb-0">
+                                                <div class="d-flex justify-content-between align-items-center">
+                                                    <div>
+                                                        <strong class="d-block">@group.DefineCode</strong>
+                                                        <small class="text-muted">@group.Description</small>
+                                                    </div>
+                                                    <div class="text-end">
+                                                        <div class="h5 mb-0 text-danger">@group.TotalDefects</div>
+                                                        <small class="text-muted">trên @group.TotalGarments SP</small>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseDefectModal">
+                        <i class="fas fa-times me-2"></i>Đóng
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    // ============ KHỞI TẠO AN TOÀN ============
+    private bool isLoading = false;
+    private bool isLoadingDefect = false;
+    private bool showDefectModal = false;
+
+    private List<DailyReportView> reportData = new List<DailyReportView>(); // Dữ liệu gốc từ API
+    private List<DailyReportView> filteredReportData = new List<DailyReportView>(); // Dữ liệu để hiển thị (đã lọc)
+
+    private List<xFactory> factories = new List<xFactory>();
+    private List<xFactory> lines = new List<xFactory>();
+    private List<DailyDefectView> defectData = new List<DailyDefectView>();
+    private List<DailyDefectView> filteredDefectData = new List<DailyDefectView>();
+
+    // Date filters for Query
+    private DateTime fromDate = DateTime.Today;
+    private DateTime toDate = DateTime.Today;
+
+    // Filter values for API
+    private string SFactory { get; set; }
+    private string SLine { get; set; }
+
+    // ============ BIẾN BỘ LỌC TẠI LOCAL ============
+    private string f_Date { get; set; } = "";
+    private string f_Customer { get; set; } = "";
+    private string f_Season { get; set; } = "";
+    private string f_Month { get; set; } = "";
+    private string f_Style { get; set; } = "";
+    private string f_Color { get; set; } = "";
+    private string f_Size { get; set; } = "";
+
+    // Summary properties
+    private int totalQty = 0;
+    private int totalPass = 0;
+    private int totalDefect = 0;
+    private string passPercent = "0.00";
+    private string defectPercent = "0.00";
+    private int defectByDay = 0;
+    private int repairedQty = 0;
+    private int repairing = 0;
+
+    // --- 1. KHAI BÁO DANH SÁCH CHO DROPDOWN ---
+    private List<string> opt_Dates = new();
+    private List<string> opt_Customers = new();
+    private List<string> opt_Seasons = new();
+    private List<string> opt_Months = new();
+    private List<string> opt_Styles = new();
+    private List<string> opt_Colors = new();
+    private List<string> opt_Sizes = new();
+
+    // --- 2. KHAI BÁO BIẾN FILTER (Properties tự động kích hoạt lọc) ---
+    private string _f_Date = "";
+    public string F_Date { get => _f_Date; set { _f_Date = value; FilterData(); } }
+
+    private string _f_Customer = "";
+    public string F_Customer { get => _f_Customer; set { _f_Customer = value; FilterData(); } }
+
+    private string _f_Season = "";
+    public string F_Season { get => _f_Season; set { _f_Season = value; FilterData(); } }
+
+    private string _f_Month = "";
+    public string F_Month { get => _f_Month; set { _f_Month = value; FilterData(); } }
+
+    private string _f_Style = "";
+    public string F_Style { get => _f_Style; set { _f_Style = value; FilterData(); } }
+
+    private string _f_Color = "";
+    public string F_Color { get => _f_Color; set { _f_Color = value; FilterData(); } }
+
+    private string _f_Size = "";
+    public string F_Size { get => _f_Size; set { _f_Size = value; FilterData(); } }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            SFactory = ObjClass.WorkingFactory ?? "";
+            SLine = ObjClass.WorkingLine ?? "";
+            await LoadFactories();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+    }
+
+    private async Task LoadFactories()
+    {
+        // ... (Giữ nguyên logic cũ của bạn) ...
+        try
+        {
+            using (var client = new HttpClient { BaseAddress = new Uri(ApiUrls.qmsApiUrl) })
+            {
+                var apiUrl = $"/qc/master/GetFactories/{ObjClass.WorkingSite}";
+                var result = await client.GetAsync(apiUrl);
+                if (result.IsSuccessStatusCode)
+                {
+                    var content = await result.Content.ReadAsStringAsync();
+                    if (!string.IsNullOrWhiteSpace(content))
+                    {
+                        var fts = JsonConvert.DeserializeObject<List<xFactory>>(content);
+                        if (fts != null) factories = fts;
+                    }
+                }
+            }
+        }
+        catch { }
+    }
+
+    private async Task OnFactoryChanged(ChangeEventArgs e)
+    {
+        // ... (Giữ nguyên logic cũ của bạn) ...
+        SFactory = e.Value?.ToString() ?? "";
+        lines = new();
+        SLine = "";
+        if (!string.IsNullOrEmpty(SFactory))
+        {
+            try
+            {
+                using (var client = new HttpClient { BaseAddress = new Uri(ApiUrls.qmsApiUrl) })
+                {
+                    var api = $"/qc/master/GetSewLines?site={ObjClass.WorkingSite}&fty={SFactory}";
+                    var response = await client.GetAsync(api);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        var content = await response.Content.ReadAsStringAsync();
+                        var resultLine = JsonConvert.DeserializeObject<List<xFactory>>(content);
+                        if (resultLine != null) lines = resultLine;
+                    }
+                }
+            }
+            catch { }
+        }
+        StateHasChanged();
+    }
+
+    private async Task QueryData()
+    {
+        isLoading = true;
+        reportData = new();
+        filteredReportData = new();
+        // Reset bộ lọc về rỗng khi truy vấn mới
+        ResetFilters();
+        StateHasChanged();
+
+        try
+        {
+            using (var client = new HttpClient { BaseAddress = new Uri(ApiUrls.qmsApiUrl) })
+            {
+                var api = $"/qc/report/DailyReport?fd={fromDate:yyyy-MM-dd}&td={toDate:yyyy-MM-dd}&site={ObjClass.WorkingSite}&fty={SFactory}&line={SLine}";
+                var response = await client.GetAsync(api.Replace(" ", "%20"));
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var content = await response.Content.ReadAsStringAsync();
+                    if (!string.IsNullOrWhiteSpace(content))
+                    {
+                        var data = JsonConvert.DeserializeObject<List<DailyReportView>>(content);
+                        if (data != null && data.Any())
+                        {
+                            for (int i = 0; i < data.Count; i++)
+                            {
+                                data[i].BgColor = (i % 2 > 0) ? "#F6E1C3" : "White";
+                            }
+                            reportData = data;
+
+                            // --- BƯỚC QUAN TRỌNG: TẠO DỮ LIỆU CHO DROPDOWN ---
+                            ExtractFilterOptions();
+
+                            FilterData();
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    // --- HÀM TẠO OPTIONS CHO DROPDOWN ---
+    private void ExtractFilterOptions()
+    {
+        if (reportData == null) return;
+
+        // Lấy danh sách duy nhất (Distinct), sắp xếp (OrderBy) và loại bỏ null
+        opt_Dates = reportData.Select(x => x.CreateDated.ToString("yyyy/MM/dd")).Distinct().OrderBy(x => x).ToList();
+        opt_Customers = reportData.Select(x => x.Customer ?? "").Distinct().OrderBy(x => x).ToList();
+        opt_Seasons = reportData.Select(x => x.Season ?? "").Distinct().OrderBy(x => x).ToList();
+        opt_Months = reportData.Select(x => x.BuyMonth ?? "").Distinct().OrderBy(x => x).ToList();
+        opt_Styles = reportData.Select(x => x.Style ?? "").Distinct().OrderBy(x => x).ToList();
+        opt_Colors = reportData.Select(x => x.ColorName ?? "").Distinct().OrderBy(x => x).ToList();
+        opt_Sizes = reportData.Select(x => x.SizeName ?? "").Distinct().OrderBy(x => x).ToList();
+    }
+
+    // --- HÀM XÓA BỘ LỌC ---
+    private void ResetFilters()
+    {
+        _f_Date = _f_Customer = _f_Season = _f_Month = _f_Style = _f_Color = _f_Size = "";
+        FilterData();
+    }
+
+    // ============ LOGIC BỘ LỌC CHI TIẾT ============
+    private void FilterData()
+    {
+        var query = reportData.AsEnumerable();
+
+        // Với Dropdown, ta dùng so sánh chính xác (Equals) thay vì Contains
+        // Nhưng vẫn kiểm tra !string.IsNullOrEmpty để biết user có chọn hay không
+
+        if (!string.IsNullOrEmpty(F_Date))
+            query = query.Where(x => x.CreateDated.ToString("yyyy/MM/dd") == F_Date);
+
+        if (!string.IsNullOrEmpty(F_Customer))
+            query = query.Where(x => (x.Customer ?? "") == F_Customer);
+
+        if (!string.IsNullOrEmpty(F_Season))
+            query = query.Where(x => (x.Season ?? "") == F_Season);
+
+        if (!string.IsNullOrEmpty(F_Month))
+            query = query.Where(x => (x.BuyMonth ?? "") == F_Month);
+
+        if (!string.IsNullOrEmpty(F_Style))
+            query = query.Where(x => (x.Style ?? "") == F_Style);
+
+        if (!string.IsNullOrEmpty(F_Color))
+            query = query.Where(x => (x.ColorName ?? "") == F_Color);
+
+        if (!string.IsNullOrEmpty(F_Size))
+            query = query.Where(x => (x.SizeName ?? "") == F_Size);
+
+        filteredReportData = query.ToList();
+        CalculateAndDisplaySummary();
+    }
+
+    private void CalculateAndDisplaySummary()
+    {
+        try
+        {
+            // LƯU Ý: Tính toán dựa trên filteredReportData thay vì reportData
+            if (filteredReportData.Any())
+            {
+                totalQty = filteredReportData.Sum(x => (int)x.Qty);
+                totalPass = filteredReportData.Sum(x => (int)x.PassQty);
+                totalDefect = filteredReportData.Sum(x => (int)x.DefectQty);
+                repairedQty = filteredReportData.Sum(x => x.RepairedQty);
+                repairing = filteredReportData.Sum(x => x.RepairingQty);
+                defectByDay = (int)filteredReportData.Sum(x => x.DefectPerDay);
+
+                passPercent = (totalQty > 0) ? ((double)totalPass / totalQty).ToString("P2") : "0.00 %";
+                defectPercent = (totalQty > 0) ? ((double)defectByDay / totalQty).ToString("P2") : "0.00 %";
+            }
+            else
+            {
+                totalQty = totalPass = totalDefect = defectByDay = repairedQty = 0;
+                passPercent = defectPercent = "0.00 %";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+    }
+
+    // ... (Giữ nguyên các hàm ShowDefectModal, CloseDefectModal, GetDefectSummary, LinkFunction, RenderSummaryCard) ...
+    private async Task ShowDefectModal()
+    {
+        isLoadingDefect = true;
+        showDefectModal = true;
+        defectData = new();
+        try
+        {
+            using (var client = new HttpClient { BaseAddress = new Uri(ApiUrls.qmsApiUrl) })
+            {
+                var api = $"/qc/report/ListDefectDaily?fromdate={fromDate:yyyy-MM-dd}&todate={toDate:yyyy-MM-dd}&sew={SLine}&site={ObjClass.WorkingSite}";
+                var response = await client.GetAsync(api.Replace(" ", "%20"));
+                if (response.IsSuccessStatusCode)
+                {
+                    var content = await response.Content.ReadAsStringAsync();
+                    if (!string.IsNullOrWhiteSpace(content))
+                    {
+                        var data = JsonConvert.DeserializeObject<List<DailyDefectView>>(content);
+                        if (data != null) defectData = data;
+                    }
+                }
+            }
+        }
+        catch { }
+        finally { isLoadingDefect = false; StateHasChanged(); }
+    }
+
+    private void CloseDefectModal() { showDefectModal = false; }
+
+    private List<DefectSummary> GetDefectSummary()
+    {
+        // Logic cũ
+        return defectData.GroupBy(x => x.DefineCode)
+            .Select(g => new DefectSummary
+            {
+                DefineCode = g.Key,
+                Description = g.First().viVN ?? g.First().enUS ?? "",
+                TotalDefects = g.Sum(x => int.TryParse(x.Total, out int val) ? val : 0),
+                TotalGarments = g.Sum(x => x.totalDefectGarment)
+            })
+            .OrderByDescending(x => x.TotalDefects).ThenByDescending(x => x.TotalGarments).ToList();
+    }
+
+    public void LinkFunction() { NavLink.NavigateTo("/function"); }
+
+    private RenderFragment RenderSummaryCard(string title, string value, string unit, string icon, string colorClass) =>
+    @<div class="card shadow-sm h-100 border-start border-5 border-@colorClass">
+        <div class="card-body p-2">
+            <div class="d-flex align-items-center">
+                <div class="flex-shrink-0">
+                    <i class="fas @icon fa-2x text-@colorClass text-opacity-50"></i>
+                </div>
+                <div class="flex-grow-1 ms-2">
+                    <div class="text-@colorClass small fw-bold text-uppercase">@title</div>
+                    <div class="h5 mb-0 fw-bold">@value <small class="text-muted">@unit</small></div>
+                </div>
+            </div>
+        </div>
+    </div>;
+
+    public class DefectSummary
+    {
+        public string DefineCode { get; set; }
+        public string Description { get; set; }
+        public int TotalDefects { get; set; }
+        public int TotalGarments { get; set; }
+    }
+}

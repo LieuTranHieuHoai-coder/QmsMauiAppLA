@@ -1,0 +1,877 @@
+﻿@page "/qcjobLA"
+@using CommunityToolkit.Maui.Views
+@using CurrieTechnologies.Razor.SweetAlert2
+@using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific
+@using QMS.Models
+@using QmsMauiApp.Business
+@using QmsMauiApp.Services
+@using QmsMauiApp.XamlPages
+@inject SweetAlertService Swal
+@inject NavigationManager NavLink
+
+<style>
+    .loading-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+    }
+
+    .card-img-overlay {
+        z-index: 1;
+    }
+
+    .custom-radio .form-check-input {
+        width: auto;
+        height: 1.5em;
+        margin-right: 0.5em;
+    }
+
+    .custom-radio .form-check-label {
+        font-size: 1.25rem;
+        font-weight: 500;
+    }
+
+
+
+    .card {
+        border-radius: 0.75rem;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    /* Style for disabled buttons */
+    .btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    /* Required field indicators */
+    .required-indicator {
+        color: red;
+        font-weight: bold;
+    }
+
+    /* Responsive styles */
+    .main-container {
+        min-height: 100vh;
+        padding: 1rem;
+        background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%);
+    }
+
+    .back-button-container {
+        position: fixed;
+        top: 10px;
+        right: 15px;
+        z-index: 1000;
+    }
+
+    .content-wrapper {
+        max-width: 800px;
+        margin: 0 auto;
+        padding-top: 60px; /* Space for back button */
+    }
+
+    .image-overlay-info {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        background: rgba(0, 0, 0, 0.7);
+        color: white;
+        padding: 1rem;
+        z-index: 2;
+    }
+
+    .logo-container {
+        text-align: center;
+        padding: 1rem;
+        background: linear-gradient(135deg, #5f9eff 0%, #56b4ff 100%);
+        border-radius: 0.75rem 0.75rem 0 0;
+    }
+
+    .logo-img {
+        max-height: 60px;
+        width: auto;
+    }
+
+    /* Header badge for semi-finished */
+    .semi-badge {
+        display: inline-block;
+        background: linear-gradient(135deg, #5f9eff 0%, #56b4ff 100%);
+        color: white;
+        padding: 0.3rem 0.6rem;
+        border-radius: 0.5rem;
+        font-weight: bold;
+        font-size: 1.5rem;
+        margin-bottom: 1rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        box-shadow: 0 4px 6px rgba(255, 127, 95, 0.3);
+    }
+
+    .form-section {
+        margin-bottom: 1rem;
+    }
+
+    .action-buttons {
+        padding: 1rem;
+        gap: 0.5rem;
+        background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%);
+    }
+
+    .action-row {
+        display: flex;
+        gap: 0.5rem;
+        margin-bottom: 0.5rem;
+        flex-wrap: wrap;
+    }
+
+        .action-row .btn {
+            flex: 1;
+            min-width: 120px;
+        }
+
+    .bluetooth-btn {
+        width: 100%;
+    }
+
+    /* Primary card section with semi-finished color */
+    .card.card-semi {
+        border: 2px solid #56b4ff;
+        background: #fff9f7;
+    }
+
+        .card.card-semi .card-body {
+            background: linear-gradient(to right, rgba(255, 127, 95, 0.05), transparent);
+        }
+
+    .card-header.bg-primary {
+        background: linear-gradient(135deg, #56b4ff 0%, #56b4ff 100%) !important;
+        border: 2px solid #56b4ff;
+    }
+
+        .card-header.bg-primary .form-label {
+            color: white !important;
+        }
+
+    /* Button colors for semi-finished */
+    .btn-warning {
+        background: linear-gradient(135deg, #ffc966 0%, #ffb347 100%);
+        border: none;
+    }
+
+        .btn-warning:hover:not(:disabled) {
+            background: linear-gradient(135deg, #ffb347 0%, #ff9a56 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(255, 127, 95, 0.3);
+        }
+
+    .btn-dark {
+        background: linear-gradient(135deg, #636366 0%, #4a4a4e 100%);
+        border: none;
+    }
+
+        .btn-dark:hover:not(:disabled) {
+            background: linear-gradient(135deg, #4a4a4e 0%, #35353a 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+
+    .btn-success {
+        background: linear-gradient(135deg, #66bb6a 0%, #43a047 100%);
+        border: none;
+    }
+
+        .btn-success:hover:not(:disabled) {
+            background: linear-gradient(135deg, #43a047 0%, #2e7d32 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(67, 160, 71, 0.3);
+        }
+
+    .btn-info {
+        background: linear-gradient(135deg, #42a5f5 0%, #1e88e5 100%);
+        border: none;
+    }
+
+        .btn-info:hover:not(:disabled) {
+            background: linear-gradient(135deg, #1e88e5 0%, #1565c0 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(30, 136, 229, 0.3);
+        }
+
+    /* Mobile responsive adjustments */
+    @@media (max-width: 768px) {
+        .content-wrapper {
+            padding-top: 55px;
+        }
+
+        .back-button-container .btn {
+            font-size: 0.9rem;
+            padding: 0.4rem 0.8rem;
+        }
+
+        .semi-badge {
+            font-size: 1.5rem;
+            padding: 0.3rem 0.6rem;
+        }
+
+        .radio-inline-container {
+            gap: 0.75rem;
+        }
+
+        .radio-inline-item label {
+            font-size: 0.9rem;
+        }
+
+        .action-row .btn {
+            font-size: 0.95rem; /* Larger font */
+            padding: 0.9rem 1.25rem; /* Taller */
+        }
+
+        .bluetooth-btn {
+            font-size: 0.95rem; /* Larger font */
+            padding: 0.9rem 1.25rem; /* Taller */
+        }
+    }
+
+    @@media (max-width: 576px) {
+        .main-container {
+            padding: 0.25rem;
+        }
+
+        .content-wrapper {
+            padding-top: 50px;
+        }
+
+        .image-overlay-info {
+            padding: 0.25rem;
+        }
+
+            .image-overlay-info h4 {
+                font-size: 0.8rem;
+            }
+
+        .semi-badge {
+            font-size: 1.5rem;
+            padding: 0.3rem 0.6rem;
+        }
+
+        .compact-card .card-body {
+            padding: 0rem;
+        }
+
+        .compact-card .card-title {
+            font-size: 1rem;
+        }
+
+        .form-select {
+            font-size: 0.9rem;
+        }
+
+        .radio-inline-container {
+            gap: 0.5rem;
+        }
+
+        .radio-inline-item {
+            margin-bottom: 0;
+        }
+
+            .radio-inline-item label {
+                font-size: 0.85rem;
+            }
+
+        .action-row {
+            gap: 0.25rem; /* A bit more space */
+        }
+
+            .action-row .btn {
+                font-size: 0.9rem; /* Larger font */
+                padding: 0.8rem 0.5rem; /* Much taller */
+            }
+
+        .bluetooth-btn {
+            font-size: 0.9rem; /* Larger font */
+            padding: 0.8rem; /* Taller */
+        }
+    }
+
+    /* Large screen adjustments */
+    @@media (min-width: 1200px) {
+        .content-wrapper {
+            max-width: 1100px;
+        }
+
+        .action-row .btn {
+            min-width: 100px;
+        }
+
+        .radio-inline-container {
+            gap: 1.5rem;
+        }
+    }
+</style>
+
+@if (isLoading)
+{
+    <div class="loading-overlay">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Đang tải...</span>
+        </div>
+    </div>
+}
+
+<div class="main-container">
+    <div class="back-button-container">
+        <button class="btn btn-danger fw-bold" @onclick="LinkHome">Quay Lại</button>
+    </div>
+
+    <div class="content-wrapper">
+        <!-- Semi-finished Badge -->
+        <div class="text-center mb-1">
+            <span class="semi-badge">🔧 Thành Phẩm (FG) 🔧</span>
+        </div>
+
+        <div class="card position-relative card-semi">
+            @* @if (Base64Image != null)
+            {
+                <img src="@Base64Image" alt="Image" style="width: 100%; height: auto; display: block;" />
+                <div class="image-overlay-info">
+                    <h4 class="text-center fw-bold mb-1">Khách hàng: @customer (Thành Phẩm)</h4>
+                    <h4 class="text-center fw-bold mb-1">Mã hàng: @_style</h4>
+                    <h4 class="text-center fw-bold mb-1">BuyMonth: @month</h4>
+                    <h4 class="text-center fw-bold mb-0">Tên: @Global.ObjClass.FullName</h4>
+                </div>
+            } *@
+            <div class="image-overlay-info">
+                <h4 class="text-center fw-bold mb-1">Khách hàng: @customer (Thành Phẩm)</h4>
+                <h4 class="text-center fw-bold mb-1">Mã hàng: @_style</h4>
+                <h4 class="text-center fw-bold mb-1">BuyMonth: @month</h4>
+                <h4 class="text-center fw-bold mb-0">Tên: @Global.ObjClass.FullName</h4>
+            </div>
+            <div class="card-header logo-container">
+                <img class="logo-img" src="../assets/images/qmslogo.png" alt="logo">
+            </div>
+
+            <div class="card-body">
+                <div class="form-section">
+                    <div class="card bg-primary">
+                        <div class="card-body">
+                            <label class="form-label fw-bold text-white mb-2">
+                                Chuyền <span class="required-indicator">*</span>
+                            </label>
+                            <select class="form-select form-control-lg"
+                                    value="@_line"
+                                    @onchange="@((ChangeEventArgs __e) => GetSelectLine(__e.Value.ToString()))">
+                                <option value="">-- Chọn chuyền --</option>
+                                @foreach (var item in _xLines)
+                                {
+                                    <option value="@item.SewingLine">Chuyền: @item.SewingLine</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <div class="card">
+                        <div class="card-body">
+                            <h3 class="card-title border-bottom pb-2">
+                                Style <span class="required-indicator">*</span>
+                            </h3>
+                            <div class="row">
+                                @foreach (var item in _styles)
+                                {
+                                    <div class="col-4 col-md-4 mb-2">
+                                        <label class="custom-control custom-radio d-flex align-items-center">
+                                            <input type="radio"
+                                                   name="radio-inline-style"
+                                                   value="@item"
+                                                   checked="@item.isChecked"
+                                                   @onclick="() => GetCheckedStyle(item)"
+                                                   class="custom-control-input me-2">
+                                            <span class="custom-control-label text-black">@item.Style</span>
+                                        </label>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <div class="card">
+                        <div class="card-body">
+                            <h3 class="card-title border-bottom pb-2">
+                                Màu <span class="required-indicator">*</span>
+                            </h3>
+                            <div class="row">
+                                @foreach (var item in colors)
+                                {
+                                    <div class="col-4 col-md-4 col-lg-4 mb-2">
+                                        <label class="custom-control custom-radio d-flex align-items-center">
+                                            <input type="radio"
+                                                   name="radio-inline-color"
+                                                   value="@item.Color"
+                                                   class="custom-control-input me-2"
+                                                   checked="@item.colorChecked"
+                                                   @onclick="() => GetCheckedColor(item.Color)">
+                                            <span class="custom-control-label text-black">@item.Color</span>
+                                        </label>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <div class="card">
+                        <div class="card-body">
+                            <h3 class="card-title border-bottom pb-2">
+                                Size <span class="required-indicator">*</span>
+                            </h3>
+                            <div class="row">
+                                @foreach (var item in sizes)
+                                {
+                                    <div class="col-4 col-md-4 col-lg-3 mb-2">
+                                        <label class="custom-control custom-radio d-flex align-items-center">
+                                            <input type="radio"
+                                                   name="radio-inline-size"
+                                                   class="custom-control-input me-2"
+                                                   value="@item.Size"
+                                                   checked="@item.sizeChecked"
+                                                   @onclick="() => GetCheckedSize(item.Size)">
+                                            <span class="custom-control-label text-black">@item.Size</span>
+                                        </label>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="action-buttons">
+                <div class="action-row">
+                    <button class="btn btn-warning btn-lg fw-bold"
+                            disabled="@(!IsFormValid())"
+                            @onclick="ScanDefect">
+                        Scan lỗi
+                    </button>
+                    <button class="btn btn-dark btn-lg fw-bold"
+                            disabled="@(!IsFormValid())"
+                            @onclick="LinkPrev">
+                        Áo vừa kiểm
+                    </button>
+                    <button class="btn btn-success btn-lg fw-bold"
+                            disabled="@(!IsFormValid())"
+                            @onclick="PassRFT">
+                        Pass (RFT)
+                    </button>
+                </div>
+                <div class="action-row">
+                    <button class="btn btn-info btn-lg fw-bold bluetooth-btn"
+                            disabled="@(!IsFormValid())"
+                            @onclick="LinkDefect">
+                        In nhãn Bluetooth
+                    </button>
+                </div>
+            </div>
+
+            @if (!IsFormValid())
+            {
+                <div class="alert alert-warning mx-3 mb-3" role="alert">
+                    <strong>Chưa đủ thông tin!</strong> Vui lòng chọn đầy đủ: Chuyền, Style, Màu, Size
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private bool isLoading = false;
+    public QmsSettingBusiness qmsSetting = new QmsSettingBusiness();
+    public QmsQcJobBusiness qcJobBusiness = new QmsQcJobBusiness();
+    public List<QMS.Models.QcModels.ButtonColorSize> colors = new List<QMS.Models.QcModels.ButtonColorSize>();
+    public List<QMS.Models.QcModels.ButtonColorSize> sizes = new List<QMS.Models.QcModels.ButtonColorSize>();
+    public List<xFactory> _xLines = new List<xFactory>();
+    public List<QMS.ViewModels.xPBSOrderManuMainView> _styles = new List<QMS.ViewModels.xPBSOrderManuMainView>();
+    public string customer { get; set; }
+    public string _line { get; set; }
+    public string _style { get; set; }
+    public string season { get; set; }
+    public string month { get; set; }
+    public string Base64Image { get; set; }
+
+    // Kiểm tra form hợp lệ
+    private bool IsFormValid()
+    {
+        if (string.IsNullOrEmpty(_line)) return false;
+        if (string.IsNullOrEmpty(Global.ObjClass.Style)) return false;
+        if (string.IsNullOrEmpty(Global.ObjClass.ColorName)) return false;
+        if (string.IsNullOrEmpty(Global.ObjClass.SizeName)) return false;
+        return true;
+    }
+
+    private async Task ShowValidationMessage()
+    {
+        // (Giữ nguyên logic cũ)
+        var missingFields = new List<string>();
+        if (string.IsNullOrEmpty(_line)) missingFields.Add("Chuyền");
+        if (string.IsNullOrEmpty(Global.ObjClass.Style)) missingFields.Add("Style");
+        if (string.IsNullOrEmpty(Global.ObjClass.ColorName)) missingFields.Add("Màu");
+        if (string.IsNullOrEmpty(Global.ObjClass.SizeName)) missingFields.Add("Size");
+
+        string message = $"Vui lòng chọn: {string.Join(", ", missingFields)}";
+        await Swal.FireAsync(new SweetAlertOptions
+        {
+            Title = "Thông báo!",
+            Text = message,
+            Icon = SweetAlertIcon.Warning,
+            CancelButtonText = "Đóng"
+        });
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        // 1. Load danh sách chuyền
+        _xLines = await qmsSetting.GetSewLines(Global.ObjClass.WorkingSite, Global.ObjClass.WorkingFactory);
+
+        // 2. Auto chọn Line từ Global và kích hoạt dây chuyền
+        _line = Global.ObjClass.WorkingLine;
+
+        // Gọi hàm này để load Style -> sau đó nó sẽ tự gọi tiếp load Color -> load Size
+        await GetSelectLine(_line);
+
+        App.Current.On<Microsoft.Maui.Controls.PlatformConfiguration.Android>().UseWindowSoftInputModeAdjust(WindowSoftInputModeAdjust.Resize);
+
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    // Đổi từ void sang Task để await được
+    public async Task GetSelectLine(string line)
+    {
+        Global.ObjClass.WorkingLine = line;
+        _line = line;
+
+        // Load Styles
+        Global.ObjClass.ListStyles = await qcJobBusiness.GetStyle(line);
+
+        // Retry logic nếu mạng lag hoặc data chưa về
+        while (Global.ObjClass.ListStyles == null)
+        {
+            Global.ObjClass.ListStyles = await qcJobBusiness.GetStyle(line);
+        }
+        _styles = Global.ObjClass.ListStyles;
+
+        // Reset list con
+        colors.Clear();
+        sizes.Clear();
+
+        // Cập nhật UI để hiện danh sách Style
+        StateHasChanged();
+
+        // LOGIC AUTO CHỌN STYLE
+        // SỬA Ở ĐÂY: Tìm style trong list vừa load có PlanNo trùng với PlanNo trong Global
+        var targetStyle = _styles.FirstOrDefault(s => s.PlanNo == Global.ObjClass.PlanNo);
+
+        if (targetStyle != null)
+        {
+            targetStyle.isChecked = true;
+            // Gọi tiếp hàm chọn Style để load Màu
+            await GetCheckedStyle(targetStyle);
+        }
+    }
+
+    public async Task GetCheckedStyle(QMS.ViewModels.xPBSOrderManuMainView style)
+    {
+        // Cập nhật thông tin hiển thị
+        Global.ObjClass.Style = style.Style;
+        Global.ObjClass.Season = style.Season;
+        Global.ObjClass.PlanNo = style.PlanNo;
+        Global.ObjClass.Customer = style.Customer;
+        Global.ObjClass.BuyMonth = style.BuyMonth;
+        Global.ObjClass.QcOrderNo = style.OrderNo;
+        Global.ObjClass.ProdType = "0";
+
+        customer = style.Customer;
+        season = style.Season;
+        _style = style.Style;
+        month = style.BuyMonth;
+
+        // Load Colors
+        colors = await qcJobBusiness.GetColor(style.PlanNo);
+        sizes.Clear();
+
+        // Load ảnh
+        Base64Image = await GetBase64Image(style.Style);
+
+        StateHasChanged();
+
+        // LOGIC AUTO CHỌN MÀU
+        // Tìm màu trong list vừa load trùng với Global
+        var targetColor = colors.FirstOrDefault(c => c.Color == Global.ObjClass.ColorName);
+        if (targetColor != null)
+        {
+            targetColor.colorChecked = true;
+            // Gọi tiếp hàm chọn Màu
+            await GetCheckedColor(targetColor.Color);
+        }
+    }
+
+    public async Task GetCheckedColor(string color)
+    {
+        // Lưu Color
+        Global.ObjClass.ColorName = color;
+
+        // Load Sizes
+        sizes = await qcJobBusiness.GetSize(Global.ObjClass.PlanNo, color);
+
+        StateHasChanged();
+
+        // LOGIC AUTO CHỌN SIZE
+        // Tìm size trong list vừa load trùng với Global
+        var targetSize = sizes.FirstOrDefault(s => s.Size == Global.ObjClass.SizeName);
+        if (targetSize != null)
+        {
+            targetSize.sizeChecked = true;
+            // Gọi hàm chọn Size (kết thúc chuỗi)
+            GetCheckedSize(targetSize.Size);
+        }
+    }
+
+    public void GetCheckedSize(string size)
+    {
+        // Lưu Size - Hoàn tất
+        Global.ObjClass.SizeName = size;
+        StateHasChanged();
+    }
+
+    // --- CÁC HÀM XỬ LÝ SỰ KIỆN (Scan, Pass, Link...) GIỮ NGUYÊN ---
+
+    public async void PassRFT()
+    {
+        if (!IsFormValid())
+        {
+            await ShowValidationMessage();
+            return;
+        }
+
+        isLoading = true;
+        StateHasChanged();
+
+        var result = await qcJobBusiness.PassRFT(_line);
+        if (result.Equals("Ok"))
+        {
+            isLoading = false;
+            StateHasChanged();
+            await Swal.FireAsync(new SweetAlertOptions
+            {
+                Title = "Thành Công!",
+                Text = "Áo Pass thành công",
+                Icon = SweetAlertIcon.Success,
+                CancelButtonText = "Đóng"
+            });
+        }
+        else
+        {
+            isLoading = false;
+            StateHasChanged();
+            await Swal.FireAsync(new SweetAlertOptions
+            {
+                Title = "Lỗi!",
+                Text = result.ToString(),
+                Icon = SweetAlertIcon.Error,
+                CancelButtonText = "Đóng"
+            });
+        }
+    }
+
+    public async void ScanDefect()
+    {
+        if (!IsFormValid())
+        {
+            await ShowValidationMessage();
+            return;
+        }
+
+        Global.ObjClass.SelectedLine = _line;
+        var data = await App.Current.MainPage.ShowPopupAsync(new ScanQrDefect());
+        if (data == null)
+        {
+            await Swal.FireAsync(new SweetAlertOptions
+            {
+                Title = "Thông báo!",
+                Text = "Camera bị đóng",
+                Icon = SweetAlertIcon.Error,
+                CancelButtonText = "Đóng"
+            });
+        }
+        else
+        {
+            if (data.Equals("LinkDefect"))
+            {
+                NavLink.NavigateTo("/defect");
+            }
+            else
+            {
+                if (data.Equals("wrongQR"))
+                {
+                    await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Thông báo!",
+                        Text = "Sai mã Qrcode",
+                        Icon = SweetAlertIcon.Warning,
+                        CancelButtonText = "Đóng"
+                    });
+                }
+                else
+                {
+                    // Logic xử lý kết quả Scan (repair, recheck, fail...) giữ nguyên
+                    if (data.Equals("repair") || data.Equals("recheck"))
+                    {
+                        SweetAlertResult result = await Swal.FireAsync(new SweetAlertOptions
+                        {
+                            Title = "Áo đang sửa",
+                            Text = Global.ObjClass.errorMes,
+                            Icon = SweetAlertIcon.Warning,
+                            ShowCancelButton = true,
+                            ShowDenyButton = true,
+                            ConfirmButtonText = "Sửa Áo Này",
+                            DenyButtonText = "Thêm Lỗi Cho Áo",
+                            CancelButtonText = "Đóng",
+                        });
+
+                        if (result.IsConfirmed) NavLink.NavigateTo("/recheck");
+                        else if (result.IsDenied) NavLink.NavigateTo("/defect");
+                    }
+                    else if (data.Equals("FailDetail"))
+                    {
+                        await Swal.FireAsync(new SweetAlertOptions
+                        {
+                            Title = "Thông báo!",
+                            Text = "API Insert to DetailQcQrCode fail",
+                            Icon = SweetAlertIcon.Error,
+                            CancelButtonText = "Đóng"
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    public void LinkQcSemiJob()
+    {
+        NavLink.NavigateTo("/qcjob-semi");
+    }
+
+    public async void LinkPrev()
+    {
+        if (!IsFormValid())
+        {
+            await ShowValidationMessage();
+            return;
+        }
+
+        try
+        {
+            var qr = await QrCodeStorage.LoadQrCodeAsync();
+            if (string.IsNullOrEmpty(qr))
+            {
+                await Swal.FireAsync(new SweetAlertOptions
+                {
+                    Title = "Thông báo!",
+                    Text = "Không tìm thấy mã QR. Vui lòng tạo mã QR trước bằng cách nhấn 'In nhãn Bluetooth'.",
+                    Icon = SweetAlertIcon.Warning,
+                    CancelButtonText = "Đóng"
+                });
+                return;
+            }
+
+            Global.ObjClass.QcQrCode = qr;
+            NavLink.NavigateTo("/defect");
+        }
+        catch (Exception ex)
+        {
+            await Swal.FireAsync(new SweetAlertOptions
+            {
+                Title = "Lỗi!",
+                Text = $"Có lỗi xảy ra khi tải mã QR: {ex.Message}",
+                Icon = SweetAlertIcon.Error,
+                CancelButtonText = "Đóng"
+            });
+        }
+    }
+
+    public async void LinkDefect()
+    {
+        if (!IsFormValid())
+        {
+            await ShowValidationMessage();
+            return;
+        }
+
+        try
+        {
+            var qr = await GeneratePrintCode();
+            Global.ObjClass.QcQrCode = qr;
+            await QrCodeStorage.SaveQrCodeAsync(qr);
+            NavLink.NavigateTo("/defect");
+        }
+        catch (Exception ex)
+        {
+            await Swal.FireAsync(new SweetAlertOptions
+            {
+                Title = "Lỗi!",
+                Text = $"Có lỗi xảy ra khi tạo mã QR: {ex.Message}",
+                Icon = SweetAlertIcon.Error,
+                CancelButtonText = "Đóng"
+            });
+        }
+    }
+
+    public void LinkHome()
+    {
+        NavLink.NavigateTo("/function");
+    }
+
+    private async Task<byte[]> GetImageBinary(string style)
+    {
+        Global.ObjClass.buyplanimages = await qcJobBusiness.GetBPImage(style);
+        byte[] imageBinary = [];
+        if (Global.ObjClass.buyplanimages != null && Global.ObjClass.buyplanimages.Count > 0)
+        {
+            imageBinary = Global.ObjClass.buyplanimages[0].imagebinary;
+        }
+        return imageBinary ?? [];
+    }
+
+    public async Task<string?> GetBase64Image(string style)
+    {
+        byte[] imageBinary = await GetImageBinary(style);
+        if (imageBinary != null && imageBinary.Length > 0)
+        {
+            return $"data:image/jpeg;base64,{Convert.ToBase64String(imageBinary)}";
+        }
+        return "";
+    }
+
+    public async Task<string> GeneratePrintCode()
+    {
+        DateTime now = DateTime.Now;
+        string timePart = now.ToString("yyMMddHHmmss");
+        Random random = new Random();
+        string lastTwoDigits = random.Next(10, 99).ToString();
+        return timePart + lastTwoDigits;
+    }
+}

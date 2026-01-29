@@ -1,0 +1,672 @@
+﻿@page "/defect-semi"
+@using CommunityToolkit.Maui.Views
+@using CurrieTechnologies.Razor.SweetAlert2
+@using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific
+@using A = Microsoft.Maui.Graphics;
+@using Microsoft.Maui.Graphics.Platform
+@using Newtonsoft.Json
+@using Plugin.Media
+@using Plugin.Media.Abstractions
+@using QMS.Models
+@using QMS.Models.QcModels
+@using QmsMauiApp.Business
+@using System.Text
+@using QmsMauiApp.Models.QmsModels
+@using QmsMauiApp.XamlPages
+@inject NavigationManager NavLink
+@inject SweetAlertService Swal
+@using QmsMauiApp.Services
+@using System.Globalization
+@using System.Security
+@inject IBluetoothPrinterService PrinterService
+@inject IJSRuntime JSRuntime
+
+<style>
+    .loading-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+    }
+
+    .semi-badge {
+        display: inline-block;
+        background: linear-gradient(135deg, #ff9a56 0%, #ff7e5f 100%);
+        color: white;
+        padding: 0.3rem 0.6rem;
+        border-radius: 0.5rem;
+        font-weight: bold;
+        font-size: 1.5rem;
+        margin-bottom: 1rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        box-shadow: 0 4px 6px rgba(255, 127, 95, 0.3);
+    }
+
+    .card {
+        border-radius: 10px;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    .card-title {
+        font-weight: 600;
+    }
+
+    .btn {
+        white-space: normal;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+    }
+
+    .custom-radio label {
+        cursor: pointer;
+    }
+
+    .table {
+        font-size: 0.9rem;
+    }
+
+    .modal-content {
+        border-radius: 10px;
+    }
+
+    .table-responsive {
+        max-height: 400px;
+        overflow-y: auto;
+    }
+
+    .sticky-top {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+    }
+</style>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+@if (isLoading)
+{
+    <div class="loading-overlay">
+        <div class="spinner-border text-light" style="width: 3rem; height: 3rem;" role="status">
+            <span class="visually-hidden">Đang tải...</span>
+        </div>
+    </div>
+}
+
+<div class="d-flex justify-content-center align-items-center min-vh-100 bg-light">
+    <div class="col-lg-6 col-md-8 col-sm-12 col-12 p-3">
+        <div class="card">
+            <div class="card-body">
+                <div class="accordion" id="accordion4">
+                    <div class="text-center mb-3">
+                        <span class="semi-badge">🔧 Bán Thành Phẩm (Semi) 🔧</span>
+                    </div>
+
+                    <!-- 1. Áo Section -->
+                    <div class="card mb-3">
+                        <div class="card-body">
+                            <h4 class="card-title border-bottom pb-2">Áo: <span class="text-danger">@inoutSide</span></h4>
+                            <form class="d-flex gap-3 flex-wrap">
+                                <div class="form-check custom-radio">
+                                    <input type="radio" name="radio-inline" class="form-check-input" id="outside" checked=@checkOutside @onclick="SetOutsideChecked">
+                                    <label class="form-check-label fw-bold" for="outside">@(Global.ObjClass.WorkingSite == "QVL" ? "Áo Chính" : "Áo Ngoài")</label>
+                                </div>
+                                <div class="form-check custom-radio">
+                                    <input type="radio" name="radio-inline" class="form-check-input" id="inside" checked=@checkInside @onclick="SetInsideChecked">
+                                    <label class="form-check-label fw-bold" for="inside">@(Global.ObjClass.WorkingSite == "QVL" ? "Áo Lót" : "Áo Trong")</label>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- 2. Mã lỗi Section (Tối ưu 1 Modal) -->
+                    <div class="card mb-3">
+                        <div class="card-body">
+                            <h4 class="card-title border-bottom pb-2">Mã lỗi: <span class="text-danger">@definecode - @defectName</span></h4>
+                            <div class="container">
+                                <div class="row g-2">
+                                    @foreach (var defect in defectTypes)
+                                    {
+                                        <button class="btn col m-1 text-wrap"
+                                                @onclick="() => OpenDefectModal(defect)"
+                                                style="background-color: @defect.BgColor; color: @defect.TextColor;">
+                                            @defect.Label
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Vị Trí Section -->
+                    <div class="card mb-3">
+                        <div class="card-body">
+                            <h4 class="card-title border-bottom pb-2">Vị Trí: <span class="text-danger">@position</span></h4>
+                            <div class="d-flex flex-wrap gap-3">
+                                @if (listDirect != null)
+                                {
+                                    @foreach (var item in listDirect)
+                                    {
+                                        <div class="form-check custom-radio">
+                                            <input type="radio" name="pos-radio" class="form-check-input"
+                                                   id="position-@item.Id"
+                                                   checked="@(directcode == item.Id)"
+                                                   @onclick="() => GetPosition(item.Id, item.viVN)">
+                                            <label class="form-check-label fw-bold text-wrap" for="position-@item.Id">@item.viVN</label>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. Chụp Lỗi Section -->
+                    <div class="card mb-3">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap">
+                                <h4 class="card-title border-bottom pb-2">Lỗi: <span class="text-danger">@defectposition</span></h4>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="flexSwitchCheckChecked" @bind="IsSwitchOn">
+                                    <label class="form-check-label" for="flexSwitchCheckChecked">Không chụp hình</label>
+                                </div>
+                            </div>
+                            <div class="container">
+                                <div class="row g-2">
+                                    @if (btns != null)
+                                    {
+                                        @foreach (var item in btns)
+                                        {
+                                            <button class="btn btn-success col m-1 text-wrap" @onclick="() => GetDefectOpenCamera(item.xID, item.DefectBtn)">@item.DefectBtn</button>
+                                        }
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 5. Danh sách lỗi đã bắt -->
+                    <div class="card mb-3">
+                        <div class="card-header bg-primary text-white">
+                            <h5 class="mb-0 d-flex justify-content-between align-items-center">
+                                <span>Các lỗi đã bắt</span>
+                                <button class="btn btn-sm btn-outline-light" @onclick="RefreshList">
+                                    <i class="fas fa-sync-alt"></i> Refresh
+                                </button>
+                            </h5>
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-striped table-hover mb-0">
+                                    <thead class="table-light sticky-top">
+                                        <tr>
+                                            <th scope="col" style="width: 50px;">#</th>
+                                            <th scope="col">Chi tiết</th>
+                                            <th scope="col" style="width: 60px;">Xem</th>
+                                            <th scope="col" style="width: 60px;">Xóa</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @if (defectPositionViews != null && defectPositionViews.Any())
+                                        {
+                                            int i = 0;
+                                            foreach (var item in defectPositionViews)
+                                            {
+                                                i++;
+                                                <tr>
+                                                    <td class="text-center fw-bold">@i</td>
+                                                    <td class="text-wrap">@item.ImageID</td>
+                                                    <td class="text-center">
+                                                        <button class="btn btn-outline-info btn-sm" @onclick="() => ShowImage(item.xIDImg)">
+                                                            👁️
+                                                        </button>
+                                                    </td>
+                                                    <td class="text-center">
+                                                        <button class="btn btn-outline-danger btn-sm" @onclick="() => DeleteDefect(item)">
+                                                            🗑️
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <tr>
+                                                <td colspan="4" class="text-center text-muted py-3">Không có dữ liệu</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                            @if (defectPositionViews != null && defectPositionViews.Any())
+                            {
+                                <div class="card-footer bg-light text-muted small">
+                                    Tổng cộng: <strong>@defectPositionViews.Count</strong> lỗi
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer Buttons -->
+            <div class="card-footer">
+                <div class="row g-2 mb-2">
+                    <div class="col-6 col-md-6">
+                        <button class="btn btn-info btn-lg w-100 fw-bold text-wrap" @onclick="LinkFunction">Trang chủ</button>
+                    </div>
+                    <div class="col-6 col-md-6">
+                        <button class="btn btn-primary btn-lg w-100 fw-bold text-wrap" @onclick="LinkToRecheck">Qc kiểm lại</button>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-12">
+                        <button class="btn btn-warning btn-lg w-100 fw-bold text-wrap" @onclick="PrintQrCode">In Nhãn</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- SINGLE DYNAMIC MODAL (Giống trang Defect) -->
+<div class="modal fade" id="dynamicDefectModalSemi" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Chọn mã lỗi: @selectedDefectType?.Label</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="container">
+                    <div class="row justify-content-around align-baseline">
+                        @if (causes != null)
+                        {
+                            foreach (var item in causes)
+                            {
+                                <button class="btn m-1 text-wrap col-3"
+                                        @onclick="() => SetDefineCode(item.xID.ToString(), item.DefineCode, item.viVN)"
+                                        data-bs-dismiss="modal"
+                                        style="background-color: @(selectedDefectType?.BgColor ?? "grey"); color: @(selectedDefectType?.TextColor ?? "white");">
+                                    @item.viVN
+                                </button>
+                            }
+                        }
+                        else
+                        {
+                            <p class="text-center">Đang tải dữ liệu...</p>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private bool isLoading = false;
+    public QmsDefectBusiness qmsDefect = new QmsDefectBusiness();
+    public QmsQcJobBusiness qmsJob = new QmsQcJobBusiness();
+
+    // Data Lists
+    public List<ReturnBtn> btns = new List<ReturnBtn>();
+    public List<xDefectCause> causes = new List<xDefectCause>();
+    public List<DirectionDefect> listDirect = new List<DirectionDefect>();
+    public List<DefectPositionView> defectPositionViews = new List<DefectPositionView>();
+    public xProductionProcess QrCodeProcess = new xProductionProcess();
+
+    // State Variables
+    public string inoutSide { get; set; }
+    public bool checkOutside = true;
+    public bool checkInside = false;
+    public string position { get; set; }
+    public string definecode = "0";
+    public string defectName = "";
+    public string defectposition { get; set; }
+    public int directcode = 8;
+    private bool IsSwitchOn { get; set; } = true;
+
+    // Selected Defect for Modal
+    public DefectType selectedDefectType;
+
+    public List<DefectType> defectTypes = new List<DefectType>
+    {
+        new DefectType { Id = 0, Label = "1-Vải/3-PL", Code = 47, BgColor = "yellow", TextColor = "black" },
+        new DefectType { Id = 1, Label = "2-Tay Nghề/9-Mũi Chỉ", Code = 48, BgColor = "red", TextColor = "white" },
+        new DefectType { Id = 2, Label = "4-Logo/5-NhãnL", Code = 50, BgColor = "blue", TextColor = "white" },
+        new DefectType { Id = 3, Label = "6-Vết Bẩn", Code = 49, BgColor = "lightgray", TextColor = "red" },
+        new DefectType { Id = 4, Label = "7-Seamseal/Keo", Code = 51, BgColor = "teal", TextColor = "white" },
+        new DefectType { Id = 5, Label = "8-Bonding", Code = 273, BgColor = "coral", TextColor = "white" }
+    };
+    public class DefectType { public int Id; public string Label; public int Code; public string BgColor; public string TextColor; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        try
+        {
+            SetupInOutSide();
+
+            // Load song song (Parallel)
+            var taskBtns = qmsDefect.GetReturnBtns();
+            var taskList = qmsDefect.ShowDefectList(Global.ObjClass.QcQrCode);
+            var taskDirect = Global.ObjClass.WorkingSite == "QVL"
+                             ? qmsDefect.GetDirectionDefectBySite(Global.ObjClass.WorkingSite)
+                             : qmsDefect.GetDirectDefect();
+
+            await Task.WhenAll(taskBtns, taskList, taskDirect);
+
+            btns = await taskBtns;
+            defectPositionViews = await taskList ?? new List<DefectPositionView>();
+            listDirect = await taskDirect;
+
+            App.Current.On<Microsoft.Maui.Controls.PlatformConfiguration.Android>().UseWindowSoftInputModeAdjust(WindowSoftInputModeAdjust.Resize);
+        }
+        catch (Exception ex)
+        {
+            await Swal.FireAsync(new SweetAlertOptions { Title = "Lỗi khởi tạo", Text = ex.Message, Icon = SweetAlertIcon.Error });
+        }
+        finally { isLoading = false; }
+    }
+
+    private void SetupInOutSide()
+    {
+        if (Global.ObjClass.ImageID == "Front")
+        {
+            inoutSide = Global.ObjClass.WorkingSite == "QVL" ? "Chính" : "Ngoài";
+            checkOutside = true; checkInside = false;
+        }
+        else
+        {
+            inoutSide = Global.ObjClass.WorkingSite == "QVL" ? "Lót" : "Trong";
+            checkOutside = false; checkInside = true;
+        }
+    }
+
+    public void SetInsideChecked()
+    {
+        Global.ObjClass.ImageID = "Back";
+        SetupInOutSide();
+    }
+    public void SetOutsideChecked()
+    {
+        Global.ObjClass.ImageID = "Front";
+        SetupInOutSide();
+    }
+    public void GetPosition(int posId, string name)
+    {
+        position = name;
+        directcode = posId;
+        Global.ObjClass.DirectionID = posId;
+    }
+
+    // --- TỐI ƯU MODAL ---
+    public async Task OpenDefectModal(DefectType defect)
+    {
+        selectedDefectType = defect;
+        causes = new List<xDefectCause>();
+        StateHasChanged();
+
+        try
+        {
+            Global.ObjClass.ParentID = defect.Code.ToString();
+            var result = await qmsDefect.GetDefectCode(defect.Code);
+            if (result != null)
+            {
+                causes = result.OrderBy(x => x.viVN).ToList();
+            }
+            StateHasChanged();
+            // Gọi JS mở modal dynamic
+            await JSRuntime.InvokeVoidAsync("eval", "new bootstrap.Modal(document.getElementById('dynamicDefectModalSemi')).show()");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+    }
+
+    public void SetDefineCode(string item, string code, string name)
+    {
+        definecode = code;
+        defectName = name;
+        Global.ObjClass.DefineCode = item;
+    }
+
+    // --- TỐI ƯU CAMERA (Chống Crash & Fix Lỗi 400) ---
+    public async Task GetDefectOpenCamera(string id, string name)
+    {
+        if (string.IsNullOrEmpty(Global.ObjClass.ParentID))
+        {
+            await Swal.FireAsync(new SweetAlertOptions { Title = "Thông báo", Text = "Chưa chọn mã lỗi", Icon = SweetAlertIcon.Warning });
+            return;
+        }
+
+        isLoading = true;
+        StateHasChanged();
+
+        defectposition = name;
+        Global.ObjClass.PartID = id;
+        string uid = Global.ObjClass.LoggedUser?.Uid ?? Global.ObjClass.userid ?? "Unknown";
+        string base64 = "";
+
+        try
+        {
+            if (!IsSwitchOn) // Có chụp hình
+            {
+                if (!CrossMedia.Current.IsCameraAvailable || !CrossMedia.Current.IsTakePhotoSupported)
+                {
+                    await Swal.FireAsync(new SweetAlertOptions { Title = "Lỗi", Text = "Camera không khả dụng", Icon = SweetAlertIcon.Error });
+                    isLoading = false; StateHasChanged(); return;
+                }
+
+                // Cấu hình Resize TỰ ĐỘNG để giảm RAM
+                var options = new StoreCameraMediaOptions
+                {
+                    DefaultCamera = CameraDevice.Front,
+                    PhotoSize = PhotoSize.MaxWidthHeight,
+                    MaxWidthHeight = 800, // Ảnh nhẹ, không crash
+                    CompressionQuality = 70
+                };
+
+                var photo = await CrossMedia.Current.TakePhotoAsync(options);
+                if (photo == null) { isLoading = false; StateHasChanged(); return; }
+
+                using (var stream = photo.GetStream())
+                {
+                    using (var ms = new MemoryStream())
+                    {
+                        await stream.CopyToAsync(ms);
+                        base64 = Convert.ToBase64String(ms.ToArray());
+                    }
+                }
+                photo.Dispose();
+            }
+
+            // Tạo model với ĐẦY ĐỦ TRƯỜNG DỮ LIỆU để tránh lỗi 400
+            DefectPointData defect = new DefectPointData()
+            {
+                OperatorFactory = Global.ObjClass.WorkingSite,
+                Floor = Global.ObjClass.WorkingFactory,
+                SewingLine = Global.ObjClass.WorkingLine,
+                Qrcode = Global.ObjClass.QcQrCode,
+                DefectID = Global.ObjClass.ParentID,
+                ReasonID = Global.ObjClass.DefineCode ?? "0",
+                PartID = Global.ObjClass.PartID,
+                // --- Các trường bắt buộc ---
+                PartStatus = "",
+                SubDirectID = 0,
+                ScaleX = 0.0,
+                ScaleY = 0.0,
+                // --------------------------
+                ImageID = Global.ObjClass.ImageID,
+                ImgType = "JPG",
+                ImgBytes = base64,
+                Status = "A",
+                CreateUser = uid,
+                CreateDated = DateTime.Now,
+                DirectID = directcode,
+                Pcode = Global.ObjClass.Pcode,
+            };
+
+            await SaveDefectToApi(defect);
+        }
+        catch (Exception ex)
+        {
+            await Swal.FireAsync(new SweetAlertOptions { Title = "Lỗi xử lý", Text = ex.Message, Icon = SweetAlertIcon.Error });
+        }
+        finally
+        {
+            isLoading = false; StateHasChanged();
+        }
+    }
+
+    private async Task SaveDefectToApi(DefectPointData defect)
+    {
+        try
+        {
+            using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(45) })
+            {
+                var json = JsonConvert.SerializeObject(defect);
+                var data = new StringContent(json, Encoding.UTF8, "application/json");
+                // Endpoint riêng cho Semi
+                var response = await client.PostAsync(Global.ApiUrls.qmsApiUrl + "/qc/defect/SaveDefectSemi", data);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    await Swal.FireAsync(new SweetAlertOptions { Title = "Thành Công!", Text = "Đã lưu", Icon = SweetAlertIcon.Success, Timer = 1000, ShowConfirmButton = false });
+                    await RefreshList();
+                }
+                else
+                {
+                    string msg = await response.Content.ReadAsStringAsync();
+                    if (msg.Length > 200) msg = msg.Substring(0, 200) + "..."; // Cắt ngắn nếu lỗi quá dài
+                    await Swal.FireAsync(new SweetAlertOptions { Title = $"Lỗi {response.StatusCode}", Text = msg, Icon = SweetAlertIcon.Warning });
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            await Swal.FireAsync(new SweetAlertOptions { Title = "Lỗi kết nối", Text = ex.Message, Icon = SweetAlertIcon.Error });
+        }
+    }
+
+    public async Task RefreshList()
+    {
+        isLoading = true; // Hiện loading nhẹ khi refresh
+        try
+        {
+            var res = await qmsDefect.ShowDefectList(Global.ObjClass.QcQrCode);
+            defectPositionViews = res ?? new List<DefectPositionView>();
+        }
+        catch { defectPositionViews = new List<DefectPositionView>(); }
+        finally { isLoading = false; StateHasChanged(); }
+    }
+
+    public async Task DeleteDefect(DefectPositionView item)
+    {
+        var confirm = await Swal.FireAsync(new SweetAlertOptions { Title = "Xóa lỗi này?", Icon = SweetAlertIcon.Question, ShowCancelButton = true, ConfirmButtonText = "Xóa" });
+        if (!confirm.IsConfirmed) return;
+
+        isLoading = true;
+        try
+        {
+            var result = await qmsDefect.DeleteDefect(item);
+            if (result == 1)
+            {
+                await Swal.FireAsync(new SweetAlertOptions { Title = "Đã xóa", Icon = SweetAlertIcon.Success, Timer = 1000, ShowConfirmButton = false });
+                await RefreshList();
+            }
+            else
+            {
+                await Swal.FireAsync(new SweetAlertOptions { Title = "Lỗi", Text = "Không xóa được", Icon = SweetAlertIcon.Error });
+            }
+        }
+        catch (Exception ex)
+        {
+            await Swal.FireAsync(new SweetAlertOptions { Title = "Lỗi", Text = ex.Message, Icon = SweetAlertIcon.Error });
+        }
+        finally { isLoading = false; }
+    }
+
+    public void ShowImage(string xidimg)
+    {
+        Global.ObjClass.DPID = xidimg;
+        NavLink.NavigateTo("/loadimage");
+    }
+
+    public void LinkFunction() => NavLink.NavigateTo("/function");
+    public void LinkToRecheck() => NavLink.NavigateTo("/recheck-semi");
+
+    private async Task PrintQrCode()
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            if (PrinterService == null) throw new Exception("Dịch vụ in lỗi");
+            if (!await PrinterService.CheckBluetoothPermissionsAsync()) throw new Exception("Thiếu quyền Bluetooth");
+
+            // Logic kết nối lại (Retry)
+            bool connected = await PrinterService.IsConnectedAsync();
+            if (!connected) { /* Thêm logic connect ở đây nếu cần hoặc báo lỗi */ }
+
+            if (string.IsNullOrEmpty(Global.ObjClass.ParentID) && (defectPositionViews == null || !defectPositionViews.Any()))
+            {
+                throw new Exception("Chưa có dữ liệu để in");
+            }
+
+            var qr = Global.ObjClass.QcQrCode;
+            var checkqr = await qmsDefect.GetPcodeByQr(qr);
+            if (checkqr != null && checkqr.Count > 0)
+            {
+                await qmsDefect.CountReworkSemi(checkqr[0].Pcode.ToString());
+                await qmsDefect.UpdateRePrintSemi(checkqr[0].Pcode.ToString());
+                // Cập nhật lại thông tin mới nhất
+                var updatedInfo = (await qmsDefect.GetPcodeByQrSemi(qr)).FirstOrDefault();
+                if (updatedInfo != null)
+                {
+                    Global.ObjClass.Style = updatedInfo.Style;
+                    Global.ObjClass.Season = updatedInfo.Season;
+                    Global.ObjClass.BuyMonth = updatedInfo.BuyMonth;
+                    Global.ObjClass.ColorName = updatedInfo.ColorName;
+                    Global.ObjClass.SizeName = updatedInfo.SizeName;
+                }
+            }
+
+            await qmsJob.InsertQcQrCode(qr);
+            await qmsJob.ScanDefectSemi(Global.ObjClass.WorkingLine, qr, "");
+            var getPcode = await qmsDefect.GetPcodeSemi(qr);
+            await qmsDefect.UpdatePcode(getPcode, qr);
+
+            // Logic in ấn
+            await PrinterService.PrintHeaderAsync("QMS-SEMI");
+            await Task.Delay(100);
+            await PrinterService.PrintQrCodeAsync(qr);
+
+            var printContent = $"QR: {qr}\nCust: {Global.ObjClass.Customer}\nStyle: {Global.ObjClass.Style}\n" +
+                               $"Sea: {Global.ObjClass.Season}\nMonth: {Global.ObjClass.BuyMonth}\n" +
+                               $"Color: {Global.ObjClass.ColorName}\nSize: {Global.ObjClass.SizeName}\n" +
+                               $"----------------\n" +
+                               $"{string.Join("\n", defectPositionViews.Select(d => d.ImageID))}\n" +
+                               $"User: {Global.ObjClass.FullName}\nDate: {DateTime.Now:dd/MM HH:mm}";
+
+            await PrinterService.PrintTextAsImageAsync(printContent);
+
+            await Swal.FireAsync(new SweetAlertOptions { Title = "Thành công", Text = "In hoàn tất", Icon = SweetAlertIcon.Success, Timer = 1500 });
+            NavLink.NavigateTo("/qcjob-semi");
+        }
+        catch (Exception ex)
+        {
+            await Swal.FireAsync(new SweetAlertOptions { Title = "Lỗi in ấn", Text = ex.Message, Icon = SweetAlertIcon.Error });
+        }
+        finally
+        {
+            isLoading = false; StateHasChanged();
+        }
+    }
+}
